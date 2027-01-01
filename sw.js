@@ -1,4 +1,40 @@
-const prefix='neko-island-',cache=prefix+'4'
-self.addEventListener('install',e=>e.waitUntil(caches.open(cache).then(c=>c.addAll(['./','./index.html','./style.css','./questions.js','./art.js','./app.js','./app.webmanifest','./icon.png','./small.png'])).then(()=>self.skipWaiting())))
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith(prefix)&&k!==cache).map(k=>caches.delete(k)))).then(()=>self.clients.claim())))
-self.addEventListener('fetch',e=>{if(e.request.method==='GET'&&e.request.url.startsWith(self.registration.scope))e.respondWith(caches.open(cache).then(c=>c.match(e.request,{ignoreSearch:true})).then(r=>r||fetch(e.request)))})
+importScripts('./release.js')
+const prefix = 'neko-island-'
+const cacheName = prefix + RELEASE.version
+const files = ['index.html','release.js','app.js','art.js','questions.js','updates.js',
+  'style.css','app.webmanifest','icon.png','small.png']
+
+self.addEventListener('install', event => event.waitUntil((async () => {
+  // Fetch a complete release before retiring the previous offline copy.
+  const entries = await Promise.all(files.map(async name => {
+    const url = new URL(name, self.registration.scope)
+    url.searchParams.set('release', RELEASE.version)
+    const response = await fetch(url, {cache:'no-store'})
+    if (!response.ok) throw new Error(name)
+    return [name, response]
+  }))
+  const cache = await caches.open(cacheName)
+  await Promise.all(entries.map(([name, response]) => cache.put('./'+name,response)))
+  await self.skipWaiting()
+})()))
+
+self.addEventListener('activate', event => event.waitUntil((async () => {
+  await self.clients.claim()
+  const keys = await caches.keys()
+  await Promise.all(keys.filter(k => k.startsWith(prefix) && k !== cacheName)
+    .map(k => caches.delete(k)))
+})()))
+
+self.addEventListener('message', event => {
+  if (event.data === 'release') event.ports[0]?.postMessage(RELEASE)
+})
+
+self.addEventListener('fetch', event => {
+  const request = event.request
+  const scope = self.registration.scope
+  if (request.method !== 'GET' || !request.url.startsWith(scope)) return
+  const name = request.url.slice(scope.length).split('?')[0] || 'index.html'
+  if (!files.includes(name)) return
+  event.respondWith(caches.open(cacheName).then(async cache =>
+    (await cache.match('./'+name)) || fetch(request)))
+})

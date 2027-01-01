@@ -27,7 +27,7 @@ let album=Math.floor(p.cat/squadSize)
 let page='home',sid=0,active=false,last=0,tick=0,phase=0,ac,toastId,reportDay=day(),subject=0,paused=false
 const btn=(label,action,cls='',disabled=false)=>'<button class="'+cls+'" data-do="'+action+'" '+(disabled?'disabled':'')+'>'+label+'</button>',bar=x=>'<div class="track"><b style="width:'+Math.min(100,x*100)+'%"></b></div>',card=s=>'<section class="card">'+s+'</section>',wrap=s=>'<div class="pad">'+s+'</div>',split=(l,r)=>'<div class="split"><div>'+l+'</div><div>'+r+'</div></div>',escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),secs=ms=>Math.floor(ms/60000)+'分'+Math.floor(ms/1000%60)+'秒'
 function toast(t){clearTimeout(toastId);$('#toast').textContent=t;toastId=setTimeout(()=>$('#toast').textContent='',2300)}
-function save(){try{localStorage.setItem(key,JSON.stringify(p))}catch{toast('保存できません。空き容量を確認してください')}}
+function save(){try{localStorage.setItem(key,JSON.stringify(p));return true}catch{toast('保存できません。空き容量を確認してください')}}
 function sound(kind){
  if(!p.volume||!window.AudioContext)return
  try{ac??=new AudioContext();if(ac.state==='suspended')ac.resume()
@@ -41,9 +41,9 @@ function picture(){let c=$('canvas');if(c)paint(c,p,phase,p.round?.mode,p.round?
 function scene(){return '<div class="scene"><canvas width="216" height="110" aria-label="開拓中のねこの島"></canvas>'+btn('⛺ はじまりの島　Lv.'+(1+Math.floor(p.xp/10)),'base')+'<span class="badge">🪙 '+p.coins+'</span>'+btn(names[p.cat]+' ！','pet','bubble')+'</div>'}
 function show(html,where,nav=true){
  page=where;active=false
- $('header').innerHTML='<strong>🐾 ねこ開拓隊</strong><div class="line">'+btn(p.volume?'🔊':'🔇','sound')+btn('⚙ 設定','settings')+'</div>'
+ $('header').innerHTML='<strong>🐾 ねこ開拓隊<span class="versionTag">Ver. '+RELEASE.version+'</span></strong><div class="line">'+btn(p.volume?'🔊':'🔇','sound')+btn('⚙ 設定','settings')+'</div>'
  $('nav').innerHTML=nav?['🏝️ 島','📚 練習','🏡 建築','🐾 仲間','📊 記録'].map((v,i)=>{let [icon,t]=v.split(' '),id=['home','train','base','pets','report'][i];return btn('<span>'+icon+'</span>'+t,id,where===id?'on':'')}).join(''):''
- main.className=where;main.innerHTML=html;picture();window.scrollTo(0,0)
+ main.className=where;main.innerHTML=html;picture();window.scrollTo(0,0);window.nekoUpdates?.render()
 }
 function pop(html){modal.innerHTML=wrap(html+btn('閉じる','close','flat'));if(!modal.open)modal.showModal()}
 function sums(d){return p.log.filter(s=>s.d===d)}
@@ -353,7 +353,16 @@ async function share(n){
 }
 modal.addEventListener('close',()=>{if(page==='quiz'&&!document.hidden&&!modal.open){active=true;tick=last=Date.now()}})
 function settings(){
- pop('<h2>設定</h2><small>ねこ開拓隊　図鑑拡張版 ・ 96匹 / Lv.12</small><label>効果音　<input type="range" id="vol" min="0" max="100" value="'+p.volume+'"></label><label><input type="checkbox" id="count" '+(p.show?'checked':'')+'> 1月13日までの残り日数を表示</label><hr><b>Pixel でホーム画面に追加</b><p>Chrome の右上の ⁝ から「ホーム画面に追加」を選びます。通常のタブで使ってね。</p><small>令和8年度の出題範囲を参考にしたオリジナル類題です。模試の点数は正答数で表示します。記録はこの端末のブラウザ内のみです。</small>'+btn('保護者用の記録へ','report','mint',page==='quiz'))
+ const updates=card(
+  split('<b>Ver. '+RELEASE.version+'</b>','<small>公開日 '+RELEASE.date+'</small>')+
+  '<span id="updateStatus" role="status" class="pill">確認中…</span>'+
+  '<small>最終確認　<span id="checkedAt"></span></small>'+
+  '<p id="updateNotes"></p>'+
+  '<button id="applyUpdate" class="gold" data-do="updateNow" hidden>今すぐ更新する</button>'+
+  '<button id="checkUpdate" data-do="checkUpdate">更新を確認する</button>'
+ )
+ pop('<h2>設定</h2>'+updates+'<label>効果音　<input type="range" id="vol" min="0" max="100" value="'+p.volume+'"></label><label><input type="checkbox" id="count" '+(p.show?'checked':'')+'> 1月13日までの残り日数を表示</label><hr><b>Pixel でホーム画面に追加</b><p>Chrome の右上の ⁝ から「ホーム画面に追加」を選びます。通常のタブで使ってね。</p><small>令和8年度の出題範囲を参考にしたオリジナル類題です。模試の点数は正答数で表示します。記録はこの端末のブラウザ内のみです。</small>'+btn('保護者用の記録へ','report','mint',page==='quiz'))
+ window.nekoUpdates?.render()
 }
 document.addEventListener('change',e=>{
  let el=e.target
@@ -369,6 +378,8 @@ document.addEventListener('click',async e=>{
  let b=e.target.closest('[data-do]');if(!b)return
  e.preventDefault()
  let [cmd,a,i,j]=b.dataset.do.split(' '),r=p.round
+ if(cmd==='checkUpdate'){window.nekoUpdates?.check();return}
+ if(cmd==='updateNow'){window.nekoUpdates?.apply();return}
  if(modal.open&&!['copy'].includes(cmd))modal.close()
  if(cmd!=='answer')sound('tap')
  switch(cmd){
@@ -407,7 +418,7 @@ document.addEventListener('click',async e=>{
  save()
 })
 home()
-if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>toast('オフライン保存を利用できません'))
+
 
 // A draw is committed before this presentation starts. Skipping only ends the show.
 function reveal(i,unlock){
