@@ -26,6 +26,8 @@ const opened=()=>squads.filter((_,group)=>threshold(group)<=totalLevels()).lengt
 let album=Math.floor(p.cat/squadSize)
 let page='home',sid=0,active=false,last=0,tick=0,phase=0,ac,toastId,reportDay=day(),subject=0,paused=false
 const btn=(label,action,cls='',disabled=false)=>'<button class="'+cls+'" data-do="'+action+'" '+(disabled?'disabled':'')+'>'+label+'</button>',bar=x=>'<div class="track"><b style="width:'+Math.min(100,x*100)+'%"></b></div>',card=s=>'<section class="card">'+s+'</section>',wrap=s=>'<div class="pad">'+s+'</div>',split=(l,r)=>'<div class="split"><div>'+l+'</div><div>'+r+'</div></div>',escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),secs=ms=>Math.floor(ms/60000)+'分'+Math.floor(ms/1000%60)+'秒'
+const usage=createUsage()
+usage.log('起動','コイン'+p.coins+' 仲間'+p.level.filter(Boolean).length+'匹 '+(navigator.onLine?'オンライン':'オフライン'))
 function toast(t){clearTimeout(toastId);$('#toast').textContent=t;toastId=setTimeout(()=>$('#toast').textContent='',2300)}
 function save(){try{localStorage.setItem(key,JSON.stringify(p));return true}catch{toast('保存できません。空き容量を確認してください')}}
 function sound(kind){
@@ -40,6 +42,7 @@ function sound(kind){
 function picture(){let c=$('canvas');if(c)paint(c,p,phase,p.round?.mode,p.round?p.round.score/p.round.items.length:0)}
 function scene(){return '<div class="scene"><canvas width="216" height="110" aria-label="開拓中のねこの島"></canvas>'+btn('⛺ はじまりの島　Lv.'+(1+Math.floor(p.xp/10)),'base')+'<span class="badge">🪙 '+p.coins+'</span>'+btn(names[p.cat]+' ！','pet','bubble')+'</div>'}
 function show(html,where,nav=true){
+ if(page!==where)usage.log('画面',usage.screen(page)+'→'+usage.screen(where))
  page=where;active=false
  $('header').innerHTML='<strong>🐾 ねこ開拓隊<span class="versionTag">Ver. '+RELEASE.version+'</span></strong><div class="line">'+btn(p.volume?'🔊':'🔇','sound')+btn('⚙ 設定','settings')+'</div>'
  $('nav').innerHTML=nav?['🏝️ 島','📚 練習','🏡 建築','🐾 仲間','📊 記録'].map((v,i)=>{let [icon,t]=v.split(' '),id=['home','train','base','pets','report'][i];return btn('<span>'+icon+'</span>'+t,id,where===id?'on':'')}).join(''):''
@@ -119,11 +122,13 @@ function claim(q,r){
 function start(mode,s,i,force){
  const id=course(mode,s,i)
  if(remaining(id)){
+  usage.log('ロック',usage.courseName(mode,s,i)+' 残り'+remaining(id)+'秒')
   pop('<h2>'+lockedLabel(remaining(id))+'</h2><p>別のコースで今日まだ正解していない問題にあと'+(3-p.locks[id].progress)+'問正解すると、すぐに遊べるよ。</p>'+btn('別の単元を選ぶ','train','mint')+(p.round?btn('中断した冒険に戻る','resume'):''))
   return
  }
- if(mode==='review'&&!reviewKeys(true).length){toast('苦手の記録はまだないよ。まずは冒険へ！');return}
+ if(mode==='review'&&!reviewKeys(true).length){usage.log('おさらい対象なし');toast('苦手の記録はまだないよ。まずは冒険へ！');return}
  if(p.round&&!force){pop('<h2>途中の冒険があります</h2><p>新しく始めると、途中の冒険には戻れません。解答済みの記録とコインは残ります。</p>'+btn('続きから遊ぶ','resume','mint')+btn('新しく始める','replace '+mode+' '+(s||0)+' '+(i||0)));return}
+ if(force&&p.round)usage.round("切替破棄")
  s=+s;i=+i
  let items=[],due=reviewKeys(),pool=reviewKeys(true)
  if(mode==='mock'){
@@ -161,9 +166,14 @@ function start(mode,s,i,force){
  items.push(choose(sub,items.filter(q=>q.s===sub).map(q=>q.i)))
  }
  }
- p.turn++;p.round={items,mode,pos:0,score:0,earned:0,end:mode==='mock'?Date.now()+2400000:0};save();resume()
+ p.turn++;p.round={items,mode,pos:0,score:0,earned:0,end:mode==='mock'?Date.now()+2400000:0};save();resume(true)
 }
-function resume(){if(!p.round)return home();sid=Date.now();quiz()}
+function resume(fresh=false){
+ if(!p.round)return home()
+ usage.round(fresh?'開始':'再開','コイン'+p.coins)
+ usage.questionEvent(fresh?'出題':'再表示')
+ sid=Date.now();quiz()
+}
 function session(t=Date.now()){
  let s=p.log.at(-1),d=day(t)
  if(!s||s.id!==sid||s.d!==d){s={id:sid,d,start:t,end:t,ms:0,answers:[]};p.log.push(s)}
@@ -173,14 +183,21 @@ function record(t=Date.now()){
  if(!active||!sid)return
  let stop=Math.min(t,last+90000,p.round?.end||Infinity)
  if(stop>tick){
+ const q=p.round?.items[p.round.pos]
+ if(q){
+  const field=q.result?'explainMs':'workMs'
+  q[field]=(q[field]||0)+stop-tick
+ }
  let a=tick
  while(a<stop){let b=Math.min(stop,Date.parse(day(a))+54000000),s=session(a);s.end=b;s.ms+=b-a;a=b}
  }
  tick=t
 }
-function awaken(){record();last=tick=Date.now();if(paused){paused=false;toast('計測を再開しました')}}
+function awaken(){record();last=tick=Date.now();if(paused){paused=false;usage.round('計測再開');toast('計測を再開しました')}}
 for(let ev of ['pointerdown','keydown','scroll'])document.addEventListener(ev,awaken,{passive:true})
-document.addEventListener('visibilitychange',()=>{if(document.hidden){record();active=false;save()}else if(page==='quiz'&&!modal.open){last=tick=Date.now();active=true;timer()}})
+document.addEventListener('visibilitychange',()=>{
+ usage.log(document.hidden?'背景へ':'復帰',usage.screen(page))
+ if(document.hidden){record();active=false;save()}else if(page==='quiz'&&!modal.open){last=tick=Date.now();active=true;timer()}})
 window.addEventListener('pagehide',()=>{record();save()})
 function timer(){
  let r=p.round;if(!r)return
@@ -189,7 +206,7 @@ function timer(){
  record()
  let el=$('#clock')
  if(el)el.textContent=r.end?new Date(r.end-Date.now()).toISOString().slice(14,19):secs(duration(day()))
- if(active&&Date.now()-last>90000&&!paused){paused=true;toast('計測を一時停止中。タップで再開')}
+ if(active&&Date.now()-last>90000&&!paused){paused=true;usage.round('90秒無操作');toast('計測を一時停止中。タップで再開')}
 }
 setInterval(()=>{if(!document.hidden){timer();if(active)save()}},1000)
 setInterval(()=>{if(!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches){phase++;picture()}},300)
@@ -241,14 +258,16 @@ function correct(q,v){
 function answer(v,pass=false){
  let r=p.round,q=r.items[r.pos];if(q.result)return
  if(r.end&&Date.now()>=r.end)return finish()
+ record()
  let ok=!pass&&correct(q,v),first=ok&&!q.hinted&&!q.wrong
  if(!ok&&!pass&&!r.end){
+ usage.questionEvent('誤答・ヒント表示','retry',v)
  q.wrong++;q.hinted=true;sound('hint');save();quiz()
  if(q.wrong>=2){let h=$('.quiz .hint');if(h)h.innerHTML+=' <br>もう一歩！ '+q.why}
  if(q.body.length>140)$('.quiz .hint')?.scrollIntoView({block:'center'})
  toast('もう一度！ ヒントを見てみよう');return
  }
- record();let s=session(),z=skill(q.key)
+ let s=session(),z=skill(q.key)
  let result=q.result=pass?'skip':first?'ok':ok?'help':'miss'
  q.given=pass?'':v
  s.end=Date.now();s.answers.push({t:Date.now(),s:q.s,i:q.i,result,title:q.title,answer:q.a,tries:q.wrong+1,choice:!q.input})
@@ -259,14 +278,17 @@ function answer(v,pass=false){
   q.repeat=!claim(q,r)
   if(!q.repeat){p.xp++;p.coins+=10;r.earned+=10}
  }
+ usage.questionEvent('確定',result,v)
  save()
  if(r.end)return next()
  sound(ok?r.mode==='fight'?'hit':'yes':'hint');quiz()
 }
 function next(){
  let r=p.round;if(!r.items[r.pos]?.result)return
+ record()
+ if(!r.end)usage.round('解説表示終了',((r.items[r.pos].explainMs||0)/1000).toFixed(1)+'秒')
  if(r.pos+1>=r.items.length)return finish()
- r.pos++;save();quiz()
+ r.pos++;usage.questionEvent('出題');save();quiz()
 }
 function finish(){
  let r=p.round;if(!r)return
@@ -275,7 +297,9 @@ function finish(){
  const id=courseOf(r)
  if(r.earned>0)p.locks[id]={end:Date.now()+180000,progress:0}
  let bonus=r.earned>0?num(3,10):0;let milestone=Math.floor(Math.min(duration(day()),3600000)/600000),extra=r.earned?Math.max(0,milestone-(p.days[day()]||0))*30:0
- if(extra)p.days[day()]=milestone;p.coins+=bonus+extra;p.round=null;save();sound('win')
+ if(extra)p.days[day()]=milestone;p.coins+=bonus+extra
+ usage.round('完了',(r.end&&Date.now()>=r.end?'時間切れ ':r.end&&!r.items.at(-1).result?'途中採点 ':'')+'正解'+r.score+' 獲得'+(r.earned+bonus+extra)+' 残高'+p.coins)
+ p.round=null;save();sound('win')
  let retry=r.items.filter(q=>q.result!=='ok'),first=r.items.length-retry.length,ms=duration(day())
  show(wrap(card('<div class="center"><div style="font-size:54px">'+(r.end?'📝':bonus?'🎁':'🐾')+'</div><h1>'+(r.end?'模試の結果':r.mode==='fight'&&r.score===5?'防衛成功！':'冒険おつかれさま！')+'</h1><p class="big">'+first+' / '+r.items.length+' 問</p><p>ヒントなしで初回正解</p>'+(extra?'<p>10分達成！ ＋'+extra+' 🪙　ひと休みしよう</p>':'')+'<p>獲得 🪙 '+(r.earned+bonus+extra)+'　うち宝箱 ＋'+bonus+'</p></div>'+bar(ms/3600000)+'<small>今日 '+secs(ms)+' / 60分　'+(ms>=3600000?'目標達成！':'疲れたらひと休みしよう。')+'</small>')+
  '<div class="row">'+btn('島に戻る','home','mint')+'<button id="again" class="gold" data-id="'+id+'" data-do="start '+r.mode+' '+r.items[0].s+' '+r.items[0].i+'">もう一度</button></div><div id="unlock" class="hint">同じコースは3分休憩。別のコースで今日初めて正解する問題が3問あれば、すぐ解除！</div><small>同じ問題のコインと経験値は1日1回。解き直しも学習記録に残るよ。</small>'+btn('別の単元へ','train','blue')+btn('🐾 仲間くじへ　🪙 '+p.coins,'pets')+
@@ -311,7 +335,7 @@ function pets(){
 }
 function switchAlbum(index){
  const y=window.scrollY
- album=index;pets();window.scrollTo(0,y)
+ usage.log('チーム閲覧',squads[index][0]);album=index;pets();window.scrollTo(0,y)
 }
 function draw(){
  if(p.coins<drawCost)return
@@ -322,6 +346,7 @@ function draw(){
  const fresh=ids.filter(i=>i>=end-squadSize)
  const i=pick(fresh.length===squadSize&&fresh.every(j=>!p.level[j])?fresh:ids)
  p.level[i]++;p.coins-=drawCost;album=Math.floor(i/squadSize)
+ usage.log('ガチャ',names[i]+' Lv.'+p.level[i]+' 残高'+p.coins+(opened()>before?' チーム解放':''))
  save();pets();reveal(i,opened()>before)
 }
 function stats(list){
@@ -339,6 +364,7 @@ function report(d=reportDay){
  reportDay=d;let list=sums(d),z=stats(list),days=Array.from({length:7},(_,i)=>day(Date.parse(d)-(6-i)*86400000)),week=stats(p.log.filter(s=>days.includes(s.d))),w=reviewKeys(true)
  show(wrap(split('<h1>学習記録</h1>',btn('今日','today','flat'))+
  '<div class="row">'+btn('‹','date -1')+'<input id="date" type="date" style="flex:4" value="'+d+'" max="'+day()+'">'+btn('›','date 1','',d>=day())+'</div>'+
+ btn('改善用ログを開く ・ Codex','usage','mint')+
  card(split('<h2>'+secs(z.ms)+'</h2>',list.filter(s=>s.answers.length).length+'回 ・ '+z.n+'問')+bar(z.ms/3600000)+'<div class="row center"><div class="blue">数学 '+z.m+'問</div><div class="pink">国語 '+z.j+'問</div></div><p>初回正解 '+z.ok+'　ヒント・再挑戦 '+z.h+'<br>未正解 '+(z.n-z.ok-z.h)+'　パス '+z.skip+'</p><small>問題・解説を開いていた時間の目安。画面を閉じた時間、建築、90秒を超える無操作は除外。選択式を含み、パスは問題数に含みません。</small>')+
  '<div class="row">'+btn('この日分を共有','share 1','mint')+btn('7日分を共有','share 7','blue')+'</div><small>このブラウザに保存中。共有ボタンから保護者のスマホへ送れます。自動送信はしません。</small>'+
  card('<h3>選んだ日までの7日間</h3><b>'+secs(week.ms)+'・'+week.n+'問</b>'+days.map(k=>'<div class="row"><small>'+k.slice(5)+'</small><div style="flex:3">'+bar(duration(k)/3600000)+'</div><small>'+Math.floor(duration(k)/60000)+'分</small></div>').join(''))+
@@ -368,7 +394,7 @@ document.addEventListener('change',e=>{
  let el=e.target
  if(el.id==='album')switchAlbum(Number(el.value))
  if(el.id==='date'&&el.value&&el.value<=day())report(el.value)
- if(el.id==='vol'){p.volume=Number(el.value);sound('yes');soundIcon()}
+ if(el.id==='vol'){usage.log('音量変更',el.value);p.volume=Number(el.value);sound('yes');soundIcon()}
  if(el.id==='count'){p.show=el.checked;if(page==='home')home()}
  save()
 })
@@ -384,22 +410,23 @@ document.addEventListener('click',async e=>{
  if(cmd!=='answer')sound('tap')
  switch(cmd){
  case 'home':home();break
- case 'sound':p.volume=p.volume?0:35;sound('yes');soundIcon();toast(p.volume?'効果音オン':'効果音オフ');break
- case 'settings':record();active=false;settings();break
+ case 'sound':p.volume=p.volume?0:35;usage.log('音',p.volume?'オン':'オフ');sound('yes');soundIcon();toast(p.volume?'効果音オン':'効果音オフ');break
+ case 'settings':usage.log('設定を開く');record();active=false;settings();break
  case 'pet':sound('pop');toast(pick(['宝箱を探しにいこう！','1問ずつで大丈夫！','今日はどこへ行く？']));break
  case 'base':base();break
- case 'buy':{let cost=30+20*a;if(!p.build.includes(+a)&&p.coins>=cost){p.build.push(+a);p.coins-=cost;sound('build');base();toast(buildings[a]+' 完成！')}break}
+ case 'buy':{let cost=30+20*a;if(!p.build.includes(+a)&&p.coins>=cost){p.build.push(+a);p.coins-=cost;usage.log('建築',buildings[a]+' 残高'+p.coins);sound('build');base();toast(buildings[a]+' 完成！')}break}
  case 'album':switchAlbum(album+Number(a));break
  case 'pets':pets();break
- case 'cat':p.cat=+a;home();break
+ case 'cat':p.cat=+a;usage.log('相棒変更',names[p.cat]);home();break
  case 'draw':draw();break
+ case 'usage':usage.openReport(reportDay);break
  case 'report':case 'today':report(day());break
  case 'date':report(day(Date.parse(reportDay)+Number(a)*86400000));break
  case 'share':share(+a);break
  case 'copy':try{await navigator.clipboard.writeText($('textarea').value);modal.close();toast('コピーしました')}catch{$('textarea').select()}break
  case 'train':train(a);break
- case 'start':case 'replace':start(a,i,j,cmd==='replace');break
- case 'pause':record();home();break
+ case 'start':case 'replace':if(b.id==='again')usage.log('もう一度',usage.courseName(a,i,j));start(a,i,j,cmd==='replace');break
+ case 'pause':record();usage.round('中断');home();break
  case 'resume':resume();break
  case 'move':{let q=r.items[r.pos];q.cart=Math.max(-6,Math.min(2,q.cart+Number(a)));tracks(q);break}
  case 'stop':answer(String(r.items[r.pos].cart));break
@@ -408,8 +435,8 @@ document.addEventListener('click',async e=>{
  el.setRangeText(a==='⌫'?'':a,Math.max(0,k-(a==='⌫'&&k===el.selectionEnd?1:0)),el.selectionEnd,'end');el.focus();break
  }
  case 'answer':answer(r.items[r.pos].opts[a]);break
- case 'hint':r.items[r.pos].hinted=true;quiz();break
- case 'choices':r.items[r.pos].input=false;quiz();break
+ case 'hint':record();usage.questionEvent('ヒント');r.items[r.pos].hinted=true;quiz();break
+ case 'choices':record();usage.questionEvent('選択式に変更');r.items[r.pos].input=false;quiz();break
  case 'pass':answer('',true);break
  case 'next':next();break
  case 'end':pop('<h2>残りを未回答で採点しますか？</h2>'+btn('採点する','finish','gold'));break
@@ -448,10 +475,10 @@ function reveal(i,unlock){
   sound('win')
  }
  stage.addEventListener('close',()=>{timers.forEach(clearTimeout);stage.remove()},{once:true})
- stage.addEventListener('cancel',e=>{if(!stage.classList.contains('prize')){e.preventDefault();result()}})
+ stage.addEventListener('cancel',e=>{if(!stage.classList.contains('prize')){e.preventDefault();usage.log('演出スキップ');result()}})
  stage.showModal()
  if(reduced)return result()
- stage.querySelector('.skipFX').onclick=result
+ stage.querySelector('.skipFX').onclick=()=>{usage.log('演出スキップ');result()}
  beat(180,()=>sound('build'))
  beat(680,()=>sound('hit'))
  beat(1060,()=>{stage.classList.add('burst');sound('hit')})
