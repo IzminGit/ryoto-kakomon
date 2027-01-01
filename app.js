@@ -15,7 +15,7 @@ function sound(kind){
  v.gain.setValueAtTime(.001,t);v.gain.linearRampToValueAtTime(p.volume*.001,t+.008);v.gain.exponentialRampToValueAtTime(.0001,t+.155)
  z.connect(v).connect(ac.destination);z.start(t);z.stop(t+.16)})}catch{}
 }
-function picture(){let c=$('canvas');if(c)paint(c,p,phase,p.round?.mode,p.round?p.round.pos/p.round.items.length:0)}
+function picture(){let c=$('canvas');if(c)paint(c,p,phase,p.round?.mode,p.round?p.round.score/p.round.items.length:0)}
 function scene(){return '<div class="scene"><canvas width="216" height="110" aria-label="開拓中のねこの島"></canvas>'+btn('⛺ はじまりの島　Lv.'+(1+Math.floor(p.xp/10)),'base')+'<span class="badge">🪙 '+p.coins+'</span>'+btn(names[p.cat]+' ！','pet','bubble')+'</div>'}
 function show(html,where,nav=true){
  page=where;active=false
@@ -34,8 +34,9 @@ function home(){
  show(scene()+wrap(split('<h2>今日のミッション</h2>',p.show?'<span class="pill">'+tag+'</span>':'')+
  card(split('<b>⏱ 学習時間</b>','<b class="big">'+Math.floor(ms/60000)+'</b> / 60 分')+bar(ms/3600000)+split('<small>今日の挑戦　'+n+'問</small>','<small>'+(ms>=3600000?'目標達成！':Math.min(6,Math.floor(ms/600000))+' / 6 区間 ・ 10分ずつ')+'</small>'))+
  btn((r?'▶　冒険をつづける':'⚔　冒険に出発！')+'<small>'+(r?(r.pos+1)+' / '+r.items.length+' 問目':'数学と国語 ・ 3問で宝箱')+'</small>',r?'resume':'start mix','hero')+
+ btn('🚂　トロッコ探検　｜　宝石を運ぼう','start cart','mint')+
  '<div class="grid">'+tile('⛏️','数学の鉱山','計算から始める','start 0','blue')+tile('📜','国語の森','漢字とことば','start 1','pink')+tile('🛡️','防衛戦','5問で島を守る','start fight','mint')+tile('💎','おさらい',due?'復習 '+due+'単元':'これまでの苦手','start review','gold')+'</div>'+
- split('<small>🪙 3問で仲間くじ1回分！</small>',btn('単元別・模試 →','train','flat'))+card('<h3>🗓 1月13日までの作戦</h3><p>'+strategy()+'</p><small>朝・夕・夜に20分ずつ。10分ごとにひと息つこう。紙と鉛筆も用意してね。</small>')),'home')
+ split('<small>🪙 10分ごとに追加で30枚！</small>',btn('単元別・模試 →','train','flat'))+card('<h3>🗓 1月13日までの作戦</h3><p>'+strategy()+'</p><small>朝・夕・夜に20分ずつ。10分ごとにひと息つこう。紙と鉛筆も用意してね。</small>')),'home')
 }
 function strategy(){let n=left();return n>10?'まずは九九と正負の数。国語は漢字とことわざから！':n>8?'分数と累乗、季語を練習しよう。':n>6?'文字式・代入と現代仮名遣いに挑戦。':n>4?'方程式・平方根と短文読解を強化しよう。':n>2?'因数分解と関数に挑戦。長文は段落ごとに読もう。':n>1?'40分の模試で力試し。間違えた型をおさらい。':'できる問題を少しだけ確認。早めに休もう。'}
 function skill(key){return p.skills[key]||{streak:0,count:0,due:'',ok:0}}
@@ -70,6 +71,10 @@ function start(mode,s,i,force){
  if(!s)items=[2,3,4,5,6,7,8,7,9,10,10,10,11,11,12,13,14,15,15,16].map((k,index)=>{
  let q=make(0,k,true)
  if(index===9||index===17)Object.assign(q,calc(k,true,true))
+ if(index===7){
+ let a=pick([2,4,5]),b=num(2,7)
+ Object.assign(q,question('('+a+'x ＋ 1)/3 ＋ (x − '+b+')/2', '('+(2*a+3)+'x-'+(3*b-2)+')/6','分母を6にそろえよう。','分子は 2('+a+'x＋1)＋3(x−'+b+')。xの項と数だけの項をまとめよう。',['選択肢なし']))
+ }
  return q
  })
  else {
@@ -79,6 +84,14 @@ function start(mode,s,i,force){
  for(let j=0;j<3;j++)items.push(make(1,8,true,st+j))
  add(5,3);add(6,5);add(7,1);[2,3,4].forEach(k=>add(k,5))
  }
+ }else if(mode==='cart'){
+ let a=num(2,6),b=num(1,a-1),c=num(2,4),d=num(2,6)
+ let order=pick([true,false]),track=order?'赤':'青'
+ items=[
+ {...question('地下'+a+'階から '+b+'階分上がろう！',b-a,'地上は0。地下はマイナス。右のボタンで上がるよ。','−'+a+' ＋ '+b+' ＝ '+(b-a)+'。エレベーターで上がると数字は大きくなるよ。'),s:0,i:2,key:'0-2',cart:-a,origin:-a,wrong:0},
+ {...question('安全な線路を選ぼう',order?'青':'赤','「しかし」の後に注目。',track+'の橋は重い荷物に耐えられない。反対の線路なら安全だよ。',[track],track+'の橋は近道だ。しかし、重い鉱石を積んでいると渡れない。今の荷台は鉱石でいっぱいだ。'),s:1,i:6,key:'1-6',wrong:0,rail:true},
+ {...question('宝石'+c*d+'個を'+c+'台に同じ数ずつ。1台に何個のせる？',d,c+'に何をかけると'+c*d+'になるかな？',c*d+' ÷ '+c+' ＝ '+d+'。'+d+'個ずつでぴったり！'),s:0,i:1,key:'0-1',wrong:0,load:c}
+ ]
  }else for(let k=0;k<(mode==='fight'?5:3);k++){
  let rev=mode==='review'?pool[k%pool.length]:mode==='mix'&&k===1?due[0]:null
  if(mode==='unit'||mode==='hard')items.push(make(s,i,mode==='hard'))
@@ -108,7 +121,7 @@ function record(t=Date.now()){
 }
 function awaken(){record();last=tick=Date.now();if(paused){paused=false;toast('計測を再開しました')}}
 for(let ev of ['pointerdown','keydown','scroll'])document.addEventListener(ev,awaken,{passive:true})
-document.addEventListener('visibilitychange',()=>{if(document.hidden){record();active=false;save()}else if(page==='quiz'){last=tick=Date.now();active=true;timer()}})
+document.addEventListener('visibilitychange',()=>{if(document.hidden){record();active=false;save()}else if(page==='quiz'&&!modal.open){last=tick=Date.now();active=true;timer()}})
 window.addEventListener('pagehide',()=>{record();save()})
 function timer(){
  let r=p.round;if(!r)return
@@ -133,20 +146,34 @@ function quiz(){
  if(r.end&&Date.now()>=r.end)return finish()
  let q=r.items[r.pos],done=!!q.result
  let pad=q.s?'':'<div class="tabs">'+['−','+','/','x','²','√','(',')','=',',','⌫'].map(x=>btn(x,'key '+x,'blue')).join('')+'</div>'
- let input=q.input?'<form><input id="answer" type="text" maxlength="70" '+(!q.s&&/^-?\d+$/.test(q.a)&&+q.a>=0?'inputmode="numeric"':'')+' placeholder="答えを入力" autocomplete="off" aria-label="答え">'+pad+'<p><small>'+(q.s?q.i===1?'紙に書いた漢字を入力して確認':'ひらがな、または指定された文字で入力':'数値は単位なし。分数は 2/3、二乗は ^2、解はカンマ区切り。')+'</small></p><button class="dark" style="width:100%">決定</button></form>':'<div class="grid opts '+(q.opts.some(o=>o.length>8)?'one':'')+'">'+q.opts.map((o,n)=>btn(o,'answer '+n)).join('')+'</div>'
- let help=!r.end?btn(q.hinted?'選択肢で挑戦':'💡 ヒント',q.hinted?'choices':'hint','flat',q.hinted&&!q.input):''
+ let input=q.input?'<form><input id="answer" type="text" maxlength="70" '+(!q.s&&/^-?\d+$/.test(q.a)&&+q.a>=0?'inputmode="numeric"':'')+' placeholder="答えを入力" autocomplete="off" aria-label="答え">'+pad+'<p><small>'+(q.s?q.i===1?'紙に書いてから入力。変換できても紙で確認しよう':'ひらがな、または指定された文字で入力':'数値は単位なし。分数は 2/3、二乗は ^2、解はカンマ区切り。')+'</small></p><button class="dark" style="width:100%">決定</button></form>':'<div class="grid opts '+(q.opts.some(o=>o.length>8)?'one':'')+'">'+q.opts.map((o,n)=>btn(o,'answer '+n)).join('')+'</div>'
+ if(q.cart!=null)input='<div class="mine"><div id="tracks"></div><div class="row">'+btn('−1 下る','move -1')+btn('＋1 上る','move 1')+'</div></div>'+btn('ここで停車！','stop','gold')
+ if(q.rail)input='<div class="grid opts">'+q.opts.map((o,n)=>btn('🚂 '+o+'の線路','answer '+n,o==='青'?'blue':'pink')).join('')+'</div>'
+ if(q.load)input='<div class="center big">'+('🚃'.repeat(q.load))+'</div>'+input
+ let help=!r.end?btn(q.hinted?(q.input?'選択肢で挑戦':'ヒント表示中'):'💡 ヒント',q.hinted?'choices':'hint','flat',q.hinted&&!q.input):''
  let feedback=done?'<div class="card '+(q.result==='skip'?'wrong':'good')+'"><h2>'+(q.result==='skip'?'次に試そう':q.result==='ok'?'大正解！ ＋10 🪙':'できた！ ＋10 🪙')+'</h2><b>答え　'+q.a+'</b><p>'+q.why+'</p>'+btn(r.pos+1===r.items.length?'宝箱を開ける 🎁':'次へ →','next','hero')+'</div>':(q.hinted?'<div class="hint">💡 '+q.hint+'</div>':'')+input+'<div class="split">'+help+btn(r.end?'未回答で次へ':'解説を見る・パス','pass','flat')+'</div>'
  show((r.end?'':scene())+wrap(split(btn('‹ 中断','pause','flat'),'<b>'+(r.pos+1)+' / '+r.items.length+'</b>　⏱ <span id="clock"></span>')+bar((r.pos+(done?1:0))/r.items.length)+
  split('<span class="pill">'+subjects[q.s]+' ・ '+topics[q.s][q.i]+'</span>',r.end?'模試':r.mode==='fight'?'敵 HP '+(r.items.length-r.score):'🪙 '+p.coins)+
  (q.body?card('<p class="story">'+q.body+'</p>'):'')+figure(q)+'<h1 class="q">'+q.title+'</h1>'+feedback+(r.end?btn('ここで採点する','end','flat'):'')),'quiz',false)
  active=!document.hidden;tick=last=Date.now();paused=false;timer()
+ if(done&&q.result!=='skip'){
+ let scene=$('.scene')
+ if(scene)scene.insertAdjacentHTML('beforeend','<div class="spark">✦　＋10 🪙　✦</div>')
+ }
+ if(!done&&q.cart!=null)tracks(q)
  if(done&&q.body.length>140)$('.quiz .card:last-child')?.scrollIntoView()
+}
+function tracks(q){
+ $('#tracks').innerHTML=Array.from({length:9},(_,i)=>{let v=i-6;return '<div class="'+(q.cart===v?'here':'')+'">'+(q.cart===v?'🚂':q.origin===v?'⚑':'·')+'<br>'+v+'</div>'}).join('')
 }
 function normalize(s){return s.normalize('NFKC').replace(/[ー−–]/g,'-').replace(/\s|\^/g,'').replace(/^x=/,'').replaceAll('、',',').toLowerCase()}
 function correct(q,v){
  let a=normalize(q.a),x=normalize(v)
  if(a===x)return true
  if(q.s)return false
+ if(q.i===15&&a.startsWith('y=')&&a.slice(2)===x)return true
+ if(q.i===12)x=x.replaceAll('x=','')
+
  if(q.i===12)return a.split(',').sort().join()==x.split(',').sort().join()
  if(q.i===10&&a.includes(')('))return a.split(')(').map(z=>z.replace(/[()]/g,'')).reverse().map(z=>'('+z+')').join('')===x
  let val=s=>{if(!/^-?\d+(\/\d+)?$/.test(s))return NaN;let [m,n=1]=s.split('/');return m/n}
@@ -157,13 +184,16 @@ function answer(v,pass=false){
  if(r.end&&Date.now()>=r.end)return finish()
  let ok=!pass&&correct(q,v),first=ok&&!q.hinted&&!q.wrong
  if(!ok&&!pass&&!r.end){
- q.wrong++;q.hinted=true;sound('hint');save();quiz();toast('もう一度！ ヒントを見てみよう');return
+ q.wrong++;q.hinted=true;sound('hint');save();quiz()
+ if(q.wrong>=2){let h=$('.quiz .hint');if(h)h.innerHTML+=' <br>もう一歩！ '+q.why}
+ if(q.body.length>140)$('.quiz .hint')?.scrollIntoView({block:'center'})
+ toast('もう一度！ ヒントを見てみよう');return
  }
  record();let s=session(),z=skill(q.key)
  let result=q.result=pass?'skip':first?'ok':ok?'help':'miss'
  q.given=pass?'':v
- s.answers.push({t:Date.now(),s:q.s,i:q.i,result,title:q.title,answer:q.a,tries:q.wrong+1,choice:!q.input})
- if(first){z.ok++;z.streak++;if(z.due){z.stage=(z.stage||0)+1;z.due=z.stage>=3?'':day(Date.now()+[0,3,7][Math.min(2,z.stage)]*86400000)}}else{z.streak=0;z.stage=0;z.due=day(Date.now()+86400000)}
+ s.end=Date.now();s.answers.push({t:Date.now(),s:q.s,i:q.i,result,title:q.title,answer:q.a,tries:q.wrong+1,choice:!q.input})
+ if(first){z.ok++;z.streak++;if(z.due&&z.due<=day()){z.stage=(z.stage||0)+1;z.due=z.stage>=3?'':day(Date.now()+[0,3,7][Math.min(2,z.stage)]*86400000)}}else{z.streak=0;z.stage=0;z.due=day(Date.now()+86400000)}
  z.count++;p.skills[q.key]=z
  if(ok){p.xp++;p.coins+=10;r.earned+=10;r.score++}
  save()
@@ -179,9 +209,10 @@ function finish(){
  let r=p.round;if(!r)return
  record();active=false;sid=0
  if(modal.open)modal.close()
- let bonus=r.score?num(3,10):0;p.coins+=bonus;p.round=null;save();sound('win')
+ let bonus=r.score?num(3,10):0;let milestone=Math.floor(Math.min(duration(day()),3600000)/600000),extra=Math.max(0,milestone-(p.days[day()]||0))*30
+ p.days[day()]=milestone;p.coins+=bonus+extra;p.round=null;save();sound('win')
  let retry=r.items.filter(q=>q.result!=='ok'),first=r.items.length-retry.length,ms=duration(day())
- show(wrap(card('<div class="center"><div style="font-size:54px">'+(r.end?'📝':bonus?'🎁':'🐾')+'</div><h1>'+(r.end?'模試の結果':r.mode==='fight'&&r.score?'防衛成功！':'冒険おつかれさま！')+'</h1><p class="big">'+first+' / '+r.items.length+' 問</p><p>ヒントなしで初回正解</p><p>獲得 🪙 '+(r.earned+bonus)+'　うち宝箱 ＋'+bonus+'</p></div>'+bar(ms/3600000)+'<small>今日 '+secs(ms)+' / 60分　'+(ms>=3600000?'目標達成！':'疲れたらひと休みしよう。')+'</small>')+
+ show(wrap(card('<div class="center"><div style="font-size:54px">'+(r.end?'📝':bonus?'🎁':'🐾')+'</div><h1>'+(r.end?'模試の結果':r.mode==='fight'&&r.score===5?'防衛成功！':'冒険おつかれさま！')+'</h1><p class="big">'+first+' / '+r.items.length+' 問</p><p>ヒントなしで初回正解</p>'+(extra?'<p>10分達成！ ＋'+extra+' 🪙　ひと休みしよう</p>':'')+'<p>獲得 🪙 '+(r.earned+bonus+extra)+'　うち宝箱 ＋'+bonus+'</p></div>'+bar(ms/3600000)+'<small>今日 '+secs(ms)+' / 60分　'+(ms>=3600000?'目標達成！':'疲れたらひと休みしよう。')+'</small>')+
  '<div class="row">'+btn('島に戻る','home','mint')+btn('もう一度','start '+r.mode+' '+r.items[0].s+' '+r.items[0].i,'gold')+'</div>'+btn('🐾 仲間くじへ　🪙 '+p.coins,'pets')+
  '<h2>答え合わせ</h2>'+r.items.map((q,i)=>card('<small>'+(i+1)+'　'+topics[q.s][q.i]+'</small>'+(q.body?'<details><summary>本文</summary><p class="story">'+q.body+'</p></details>':'')+'<b>'+q.title+'</b><p>'+(q.result==='ok'?'✅':q.result==='help'?'💡':'🔍')+' '+escapeText(q.given||'未回答')+'　正解 '+q.a+'</p><small>'+q.why+'</small>')).join('')),'result')
 }
@@ -224,7 +255,7 @@ async function share(n){
  if(navigator.share)try{await navigator.share({title:'学習記録',text});return}catch(e){if(e.name==='AbortError')return}
  pop('<h3>保護者へ共有</h3><textarea rows="9" readonly style="width:100%">'+escapeText(text)+'</textarea>'+btn('コピー','copy','mint'))
 }
-modal.addEventListener('close',()=>{if(page==='quiz'&&!document.hidden){active=true;tick=last=Date.now()}})
+modal.addEventListener('close',()=>{if(page==='quiz'&&!document.hidden&&!modal.open){active=true;tick=last=Date.now()}})
 function settings(){
  pop('<h2>設定</h2><label>効果音　<input type="range" id="vol" min="0" max="100" value="'+p.volume+'"></label><label><input type="checkbox" id="count" '+(p.show?'checked':'')+'> 1月13日までの残り日数を表示</label><hr><b>Pixel でホーム画面に追加</b><p>Chrome の右上の ⁝ から「ホーム画面に追加」を選びます。通常のタブで使ってね。</p><small>令和8年度の出題範囲を参考にしたオリジナル類題です。模試の点数は正答数で表示します。記録はこの端末のブラウザ内のみです。</small>'+btn('保護者用の記録へ','report','mint',page==='quiz'))
 }
@@ -261,6 +292,8 @@ document.addEventListener('click',async e=>{
  case 'start':case 'replace':start(a,i,j,cmd==='replace');break
  case 'pause':record();home();break
  case 'resume':resume();break
+ case 'move':{let q=r.items[r.pos];q.cart=Math.max(-6,Math.min(2,q.cart+Number(a)));tracks(q);break}
+ case 'stop':answer(String(r.items[r.pos].cart));break
  case 'key':{
  let el=$('#answer'),k=el.selectionStart
  el.setRangeText(a==='⌫'?'':a,Math.max(0,k-(a==='⌫'&&k===el.selectionEnd?1:0)),el.selectionEnd,'end');el.focus();break
