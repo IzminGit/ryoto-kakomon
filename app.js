@@ -62,7 +62,44 @@ function choose(s,avoid=[]){
  if(avoid.includes(i))i=order.find(z=>!avoid.includes(z)&&skill(s+'-'+z).streak<2)??pick(order.filter(z=>!avoid.includes(z)))
  return make(s,i,skill(s+'-'+i).streak>=3&&Math.random()<.55)
 }
+// Separate practice history from rewards. The same topic shares a cooldown
+// across practice and written modes, including a restart from the island.
+p.locks ??= {}
+function course(mode,s,i){
+ if(mode==='unit'||mode==='hard')return 'topic-'+s+'-'+i
+ return mode==='mock'?'mock-'+s:mode
+}
+function courseOf(r){return course(r.mode,r.items[0].s,r.items[0].i)}
+function remaining(id){return Math.max(0,Math.ceil(((p.locks[id]?.end||0)-Date.now())/1000))}
+function lockedLabel(n){return '🔒 あと '+Math.floor(n/60)+':'+String(n%60).padStart(2,'0')}
+function refreshLock(){
+ const button=$('#again')
+ if(!button)return
+ const left=remaining(button.dataset.id)
+ button.disabled=left>0
+ button.textContent=left?lockedLabel(left):'もう一度'
+ $('#unlock').hidden=!left
+}
+setInterval(refreshLock,500)
+function claim(q,r){
+ const d=day(),id=courseOf(r)
+ if(p.rewards?.date!==d)p.rewards={date:d,seen:{}}
+ const token=JSON.stringify([q.key,q.title,q.body||'',q.a])
+ if(p.rewards.seen[token])return false
+ p.rewards.seen[token]=true
+ for(const [k,lock] of Object.entries(p.locks)){
+  if(!remaining(k)||(k!==id&&++lock.progress>=3))delete p.locks[k]
+ }
+ // Prevent repeatedly abandoning the run after the easiest question.
+ p.locks[id]={end:Date.now()+180000,progress:0}
+ return true
+}
 function start(mode,s,i,force){
+ const id=course(mode,s,i)
+ if(remaining(id)){
+  pop('<h2>'+lockedLabel(remaining(id))+'</h2><p>別のコースで今日まだ正解していない問題にあと'+(3-p.locks[id].progress)+'問正解すると、すぐに遊べるよ。</p>'+btn('別の単元を選ぶ','train','mint')+(p.round?btn('中断した冒険に戻る','resume'):''))
+  return
+ }
  if(mode==='review'&&!reviewKeys(true).length){toast('苦手の記録はまだないよ。まずは冒険へ！');return}
  if(p.round&&!force){pop('<h2>途中の冒険があります</h2><p>新しく始めると、途中の冒険には戻れません。解答済みの記録とコインは残ります。</p>'+btn('続きから遊ぶ','resume','mint')+btn('新しく始める','replace '+mode+' '+(s||0)+' '+(i||0)));return}
  s=+s;i=+i
@@ -151,12 +188,12 @@ function quiz(){
  if(q.rail)input='<div class="grid opts">'+q.opts.map((o,n)=>btn('🚂 '+o+'の線路','answer '+n,o==='青'?'blue':'pink')).join('')+'</div>'
  if(q.load)input='<div class="center big">'+('🚃'.repeat(q.load))+'</div>'+input
  let help=!r.end?btn(q.hinted?(q.input?'選択肢で挑戦':'ヒント表示中'):'💡 ヒント',q.hinted?'choices':'hint','flat',q.hinted&&!q.input):''
- let feedback=done?'<div class="card '+(q.result==='skip'?'wrong':'good')+'"><h2>'+(q.result==='skip'?'次に試そう':q.result==='ok'?'大正解！ ＋10 🪙':'できた！ ＋10 🪙')+'</h2><b>答え　'+q.a+'</b><p>'+q.why+'</p>'+btn(r.pos+1===r.items.length?'宝箱を開ける 🎁':'次へ →','next','hero')+'</div>':(q.hinted?'<div class="hint">💡 '+q.hint+'</div>':'')+input+'<div class="split">'+help+btn(r.end?'未回答で次へ':'解説を見る・パス','pass','flat')+'</div>'
+ let feedback=done?'<div class="card '+(q.result==='skip'?'wrong':'good')+'"><h2>'+(q.result==='skip'?'次に試そう':(q.result==='ok'?'大正解！':'できた！')+(q.repeat?' 今日の報酬は獲得済み':' ＋10 🪙'))+'</h2><b>答え　'+q.a+'</b><p>'+q.why+'</p>'+btn(r.pos+1===r.items.length?'宝箱を開ける 🎁':'次へ →','next','hero')+'</div>':(q.hinted?'<div class="hint">💡 '+q.hint+'</div>':'')+input+'<div class="split">'+help+btn(r.end?'未回答で次へ':'解説を見る・パス','pass','flat')+'</div>'
  show((r.end?'':scene())+wrap(split(btn('‹ 中断','pause','flat'),'<b>'+(r.pos+1)+' / '+r.items.length+'</b>　⏱ <span id="clock"></span>')+bar((r.pos+(done?1:0))/r.items.length)+
  split('<span class="pill">'+subjects[q.s]+' ・ '+topics[q.s][q.i]+'</span>',r.end?'模試':r.mode==='fight'?'敵 HP '+(r.items.length-r.score):'🪙 '+p.coins)+
  (q.body?card('<p class="story">'+q.body+'</p>'):'')+figure(q)+'<h1 class="q">'+q.title+'</h1>'+feedback+(r.end?btn('ここで採点する','end','flat'):'')),'quiz',false)
  active=!document.hidden;tick=last=Date.now();paused=false;timer()
- if(done&&q.result!=='skip'){
+ if(done&&q.result!=='skip'&&!q.repeat){
  let scene=$('.scene')
  if(scene)scene.insertAdjacentHTML('beforeend','<div class="spark">✦　＋10 🪙　✦</div>')
  }
@@ -195,7 +232,11 @@ function answer(v,pass=false){
  s.end=Date.now();s.answers.push({t:Date.now(),s:q.s,i:q.i,result,title:q.title,answer:q.a,tries:q.wrong+1,choice:!q.input})
  if(first){z.ok++;z.streak++;if(z.due&&z.due<=day()){z.stage=(z.stage||0)+1;z.due=z.stage>=3?'':day(Date.now()+[0,3,7][Math.min(2,z.stage)]*86400000)}}else{z.streak=0;z.stage=0;z.due=day(Date.now()+86400000)}
  z.count++;p.skills[q.key]=z
- if(ok){p.xp++;p.coins+=10;r.earned+=10;r.score++}
+ if(ok){
+  r.score++
+  q.repeat=!claim(q,r)
+  if(!q.repeat){p.xp++;p.coins+=10;r.earned+=10}
+ }
  save()
  if(r.end)return next()
  sound(ok?r.mode==='fight'?'hit':'yes':'hint');quiz()
@@ -209,12 +250,15 @@ function finish(){
  let r=p.round;if(!r)return
  record();active=false;sid=0
  if(modal.open)modal.close()
- let bonus=r.score?num(3,10):0;let milestone=Math.floor(Math.min(duration(day()),3600000)/600000),extra=Math.max(0,milestone-(p.days[day()]||0))*30
- p.days[day()]=milestone;p.coins+=bonus+extra;p.round=null;save();sound('win')
+ const id=courseOf(r)
+ if(r.earned>0)p.locks[id]={end:Date.now()+180000,progress:0}
+ let bonus=r.earned>0?num(3,10):0;let milestone=Math.floor(Math.min(duration(day()),3600000)/600000),extra=r.earned?Math.max(0,milestone-(p.days[day()]||0))*30:0
+ if(extra)p.days[day()]=milestone;p.coins+=bonus+extra;p.round=null;save();sound('win')
  let retry=r.items.filter(q=>q.result!=='ok'),first=r.items.length-retry.length,ms=duration(day())
  show(wrap(card('<div class="center"><div style="font-size:54px">'+(r.end?'📝':bonus?'🎁':'🐾')+'</div><h1>'+(r.end?'模試の結果':r.mode==='fight'&&r.score===5?'防衛成功！':'冒険おつかれさま！')+'</h1><p class="big">'+first+' / '+r.items.length+' 問</p><p>ヒントなしで初回正解</p>'+(extra?'<p>10分達成！ ＋'+extra+' 🪙　ひと休みしよう</p>':'')+'<p>獲得 🪙 '+(r.earned+bonus+extra)+'　うち宝箱 ＋'+bonus+'</p></div>'+bar(ms/3600000)+'<small>今日 '+secs(ms)+' / 60分　'+(ms>=3600000?'目標達成！':'疲れたらひと休みしよう。')+'</small>')+
- '<div class="row">'+btn('島に戻る','home','mint')+btn('もう一度','start '+r.mode+' '+r.items[0].s+' '+r.items[0].i,'gold')+'</div>'+btn('🐾 仲間くじへ　🪙 '+p.coins,'pets')+
+ '<div class="row">'+btn('島に戻る','home','mint')+'<button id="again" class="gold" data-id="'+id+'" data-do="start '+r.mode+' '+r.items[0].s+' '+r.items[0].i+'">もう一度</button></div><div id="unlock" class="hint">同じコースは3分休憩。別のコースで今日初めて正解する問題が3問あれば、すぐ解除！</div><small>同じ問題のコインと経験値は1日1回。解き直しも学習記録に残るよ。</small>'+btn('別の単元へ','train','blue')+btn('🐾 仲間くじへ　🪙 '+p.coins,'pets')+
  '<h2>答え合わせ</h2>'+r.items.map((q,i)=>card('<small>'+(i+1)+'　'+topics[q.s][q.i]+'</small>'+(q.body?'<details><summary>本文</summary><p class="story">'+q.body+'</p></details>':'')+'<b>'+q.title+'</b><p>'+(q.result==='ok'?'✅':q.result==='help'?'💡':'🔍')+' '+escapeText(q.given||'未回答')+'　正解 '+q.a+'</p><small>'+q.why+'</small>')).join('')),'result')
+ refreshLock()
 }
 function base(){
  show(scene()+wrap(split('<h1>島を開拓しよう</h1>','🪙 '+p.coins)+'<p>好きな順に建てよう。建物は島に残るよ。</p>'+buildings.map((v,i)=>card(split('<b>'+['🗼','🔨','📚','⚓','🏰'][i]+' '+v+'</b>',p.build.includes(i)?'完成！':btn('建てる 🪙 '+(30+i*20),'buy '+i,'gold',p.coins<30+i*20)))).join('')+btn('🛡 防衛戦へ','start fight','hero')),'base')
@@ -225,8 +269,7 @@ function pets(){
 function draw(){
  let ids=p.level.map((l,i)=>i).filter(i=>p.level[i]<3)
  if(p.coins<30||!ids.length)return
- let i=pick(ids);p.level[i]++;p.coins-=30;save();pets();sound('pop')
- pop('<div class="center"><h2>'+(p.level[i]>1?'進化した！':'仲間になった！')+'</h2><img alt="" width="142" src="'+portrait(i,4,p.level[i])+'"><h1>'+names[i]+' Lv.'+p.level[i]+'</h1></div>'+btn('相棒にする','cat '+i,'gold'))
+ let i=pick(ids);p.level[i]++;p.coins-=30;save();pets();reveal(i)
 }
 function stats(list){
  let a=list.flatMap(s=>s.answers),n=a.filter(x=>x.result!=='skip'),ms=list.reduce((t,s)=>t+s.ms,0)
@@ -310,3 +353,39 @@ document.addEventListener('click',async e=>{
 })
 home()
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>toast('オフライン保存を利用できません'))
+
+// A draw is committed before this presentation starts. Skipping only ends the show.
+function reveal(i){
+ const lv=p.level[i],reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+ const stage=document.createElement('dialog')
+ stage.className='showtime tier'+lv
+ stage.setAttribute('aria-label','仲間くじ')
+ const sparkles=Array.from({length:42},(_,k)=>{
+  const angle=k*2.4,radius=105+k%7*28
+  return '<i style="--dx:'+Math.round(Math.cos(angle)*radius)+'px;--dy:'+Math.round(Math.sin(angle)*radius)+'px;--delay:'+(k%8*34)+'ms;--color:'+['#ffe346','#ff7795','#44efee','#fff','#ad92ff'][k%5]+'"></i>'
+ }).join('')
+ stage.innerHTML='<button class="skipFX"><span class="beam"></span><span class="ring"></span><span class="ball"><b>★</b></span><span class="crack">ドンッ！</span><span class="confetti">'+sparkles+'</span><img alt="" class="secret" src="'+portrait(i,8,lv)+'"><span class="skipText">タップでスキップ　▶▶</span></button>'
+ document.body.append(stage)
+ const timers=[]
+ function beat(ms,fn){timers.push(setTimeout(fn,ms))}
+ function result(){
+  if(!stage.open)return
+  timers.forEach(clearTimeout)
+  stage.querySelector('.skipFX').remove()
+  stage.classList.add('prize')
+  stage.innerHTML='<div class="winner"><div class="beam"></div><div class="confetti">'+sparkles+'</div><section><div class="rank">★ '+['','新しい仲間','進化成功','王冠覚醒'][lv]+' ★</div><img width="200" src="'+portrait(i,8,lv)+'" alt=""><div class="stars">'+'★'.repeat(lv)+'</div><h1>'+names[i]+' <small>Lv.'+lv+'</small></h1><p>'+['','探検隊にようこそ！','ひとまわり強くなった！','最高レベルに到達！'][lv]+'</p></section><div class="actions">'+btn('相棒にする','cat '+i,'hero')+btn('図鑑に戻る','close')+'</div></div>'
+  stage.addEventListener('click',e=>{if(e.target.closest('[data-do]'))stage.close()})
+  stage.querySelector('button').focus({preventScroll:true})
+  sound('win')
+ }
+ stage.addEventListener('close',()=>{timers.forEach(clearTimeout);stage.remove()},{once:true})
+ stage.addEventListener('cancel',e=>{if(!stage.classList.contains('prize')){e.preventDefault();result()}})
+ stage.showModal()
+ if(reduced)return result()
+ stage.querySelector('.skipFX').onclick=result
+ beat(180,()=>sound('build'))
+ beat(680,()=>sound('hit'))
+ beat(1060,()=>{stage.classList.add('burst');sound('hit')})
+ beat(1500,()=>{stage.classList.add('shine');sound('pop')})
+ beat(2380,result)
+}

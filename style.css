@@ -69,3 +69,48 @@ form small{display:block;margin:8px 0}button{user-select:none}
 .spark{position:absolute;bottom:48%;left:50%;transform:translateX(-50%);border-radius:15px;animation:rise 1.1s both;color:#fff4a2;background:#17374a;padding:3px 12px;font-size:14px}
 @keyframes rise{0%{translate:0 25px;opacity:0}35%,70%{opacity:1}100%{translate:0 -18px;opacity:0}}
 @media(prefers-reduced-motion:reduce){.spark{display:none}}
+
+/* 仲間くじ */
+.showtime{--glow:#03cdd4;--deep:#134783;position:fixed;inset:0;width:100%;height:100dvh;max-width:100%;max-height:100dvh;border:0;border-radius:0;margin:0;background:#09132c;color:white;overflow:hidden;overscroll-behavior:contain}
+.showtime.tier2{--glow:#ff5aa7;--deep:#6226b4}
+.showtime.tier3{--glow:#ffba22;--deep:#bd3017}
+.skipFX,.winner{isolation:isolate;overflow:hidden;position:relative;display:grid;place-items:center;width:100%;height:100%;border:0;box-shadow:none;border-radius:0;background:radial-gradient(ellipse closest-side,var(--glow),var(--deep) 65%,#0e1333 155%);color:white}
+.skipFX:active{transform:none}
+.skipFX>*,.winner>.beam,.winner>.confetti{pointer-events:none;position:absolute}
+.skipFX:focus-visible{outline:none}
+.beam{width:145vmax;height:145vmax;opacity:.36;background:repeating-conic-gradient(from 10deg,#fff7 0 4deg,transparent 4deg 14deg,#fff3 14deg 16deg,transparent 16deg 22deg);animation:spinFX 8s linear infinite;z-index:-1}
+.ball{width:148px;aspect-ratio:1;border-radius:50%;background:linear-gradient(#ffe692 6%,#fff4ac 7% 12%,#ffbe25 13% 39%,#f77c27 40% 46%,#ffeb77 46% 54%,#974bef 54% 74%,#5524ab 75%);box-shadow:inset -13px -7px #15124436,0 0 0 7px #231c42,0 0 0 10px #ffd64e,0 0 60px 15px #ffe977;display:grid;place-items:center;animation:charge 1.06s both}
+.ball b{display:grid;place-items:center;background:#ffce32;border:6px solid #251b3f;width:60px;height:60px;border-radius:100%;font-size:32px;text-shadow:0 3px #f48b23}
+.ring{width:205px;height:205px;border:5px dashed #fff59d;box-shadow:0 0 20px #fff5a7;border-radius:50%;animation:pullFX .55s ease-in 2}
+.skipText{bottom:max(8%,env(safe-area-inset-bottom));padding:9px 18px;border:1px solid #fffa;border-radius:30px;background:#0a122b99;letter-spacing:1px}
+.crack,.secret,.confetti{opacity:0}
+.burst .ring{animation:waveFX .65s ease-out forwards;border:14px solid #fff}
+.burst .ball{display:none}
+.burst .crack{font-size:clamp(48px,17vw,94px);font-weight:1000;letter-spacing:-5px;white-space:nowrap;color:#ffed44;text-shadow:4px 5px #ec3951,8px 10px #171835;-webkit-text-stroke:2px #1b143d;animation:slamFX .52s both;z-index:2}
+.burst .beam{animation-duration:2s;opacity:.85}
+.burst .secret{width:min(64vw,33vh);opacity:1;filter:brightness(0);animation:jumpFX .58s both}
+.shine .secret{transition:filter .22s;filter:drop-shadow(0 0 24px #fffd81)}
+.confetti{width:1px;height:1px}
+.confetti i{position:absolute;background:var(--color);width:9px;height:17px;box-shadow:0 0 10px var(--color)}
+.burst .confetti,.prize .confetti{opacity:1}
+.burst .confetti i,.prize .confetti i{animation:scatterFX 1.5s ease-out var(--delay) both}
+.winner{align-content:center;gap:clamp(12px,5vh,56px);overflow-y:auto;padding:20px}
+.winner section{text-align:center;position:relative;animation:jumpFX .3s both}
+.winner img{display:block;margin:0 auto;max-width:min(55vw,27dvh);filter:drop-shadow(0 6px 0 #16274c) drop-shadow(0 0 21px #fff6bb)}
+.rank{transform:rotate(-4deg);background:#ffda45;color:#2d2045;border:4px solid #261740;padding:7px 24px;font-size:24px;box-shadow:0 6px #f37632;letter-spacing:2px}
+.stars{font-size:36px;color:#ffe342;line-height:1.1;-webkit-text-stroke:1px #9b4b00;text-shadow:0 3px #cc5313}
+.winner h1{font-size:36px;text-shadow:0 4px #171c47}.winner small{color:#ffe78d;font-size:21px}
+.actions{width:min(90%,330px);display:grid;gap:16px;color:#18364a}
+@keyframes spinFX{to{transform:rotate(360deg)}}
+@keyframes charge{0%{transform:translateY(-50vh) scale(.4)}24%{transform:translateY(30px) scale(1.15,.82)}40%{transform:translateY(-15px)}58%,78%,94%{transform:rotate(16deg) scale(1.12)}69%,87%{transform:rotate(-14deg)}100%{transform:scale(.68)}}
+@keyframes pullFX{from{transform:scale(3) rotate(0);opacity:0}to{transform:scale(.7) rotate(160deg);opacity:1}}
+@keyframes waveFX{from{transform:scale(.2)}to{transform:scale(4);opacity:0}}
+@keyframes slamFX{0%{opacity:0;transform:rotate(-12deg) scale(3)}28%,75%{opacity:1;transform:rotate(-12deg) scale(1)}100%{transform:translateY(-70px) rotate(-9deg);opacity:0}}
+@keyframes jumpFX{from{transform:scale(.25);opacity:0}65%{transform:scale(1.13)}to{transform:scale(1);opacity:1}}
+@keyframes scatterFX{0%{transform:scale(.1);opacity:0}15%{opacity:1}70%{transform:translate(var(--dx),var(--dy)) rotate(420deg);opacity:1}100%{transform:translate(var(--dx),calc(var(--dy) + 135px)) rotate(620deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){.showtime *{animation:none!important}.confetti{display:none}}
+
+.ball::before,.ball::after{content:"";position:absolute;top:-20px;width:48px;height:45px;clip-path:polygon(25% 0,100% 100%,0 100%);background:linear-gradient(135deg,#ffffa7,#ffbd22 70%);z-index:-1}
+.ball::before{left:2px;transform:rotate(-16deg)}.ball::after{right:2px;transform:rotate(16deg) scaleX(-1)}
+.ball b{border-color:#562396}
+.winner p{text-shadow:0 2px 3px #101238}
