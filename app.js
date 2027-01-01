@@ -1,0 +1,279 @@
+'use strict'
+const $=s=>document.querySelector(s),main=$('main'),modal=$('dialog'),key='island-v1',day=(t=Date.now())=>new Date(t+32400000).toISOString().slice(0,10),time=t=>new Date(t+32400000).toISOString().slice(11,16),left=()=>Math.ceil((Date.parse('2027-01-13')-Date.parse(day()))/86400000)
+const names=['みかん','ソーダ','サーモン','わさび','あずき','もも','ラムネ','きなこ'],buildings=['見張り台','青の工房','魔法の図書館','港の宿','黄金の城'],subjects=['数学','国語'],topics=[math,jp]
+const p=Object.assign({coins:0,cat:0,level:[1,0,0,0,0,0,0,0],build:[],log:[],recent:{},skills:{},xp:0,volume:35,show:true,round:null,turn:0,days:{}},JSON.parse(localStorage.getItem(key)||'{}'))
+let page='home',sid=0,active=false,last=0,tick=0,phase=0,ac,toastId,reportDay=day(),subject=0,paused=false
+const btn=(label,action,cls='',disabled=false)=>'<button class="'+cls+'" data-do="'+action+'" '+(disabled?'disabled':'')+'>'+label+'</button>',bar=x=>'<div class="track"><b style="width:'+Math.min(100,x*100)+'%"></b></div>',card=s=>'<section class="card">'+s+'</section>',wrap=s=>'<div class="pad">'+s+'</div>',split=(l,r)=>'<div class="split"><div>'+l+'</div><div>'+r+'</div></div>',escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),secs=ms=>Math.floor(ms/60000)+'分'+Math.floor(ms/1000%60)+'秒'
+function toast(t){clearTimeout(toastId);$('#toast').textContent=t;toastId=setTimeout(()=>$('#toast').textContent='',2300)}
+function save(){try{localStorage.setItem(key,JSON.stringify(p))}catch{toast('保存できません。空き容量を確認してください')}}
+function sound(kind){
+ if(!p.volume||!window.AudioContext)return
+ try{ac??=new AudioContext();if(ac.state==='suspended')ac.resume()
+ let sounds={tap:[410],yes:[670,1010],hint:[340,295],build:[140,190,130,460],win:[540,810,1080,1620],pop:[880,1200,1810],hit:[90,62,710]}
+ ;(sounds[kind]||sounds.tap).forEach((f,i)=>{let z=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime+i*.082
+ z.type=f<200?'square':'sine';z.frequency.setValueAtTime(f,t);z.frequency.exponentialRampToValueAtTime(f*(kind==='hint'?.75:1.12),t+.09)
+ v.gain.setValueAtTime(.001,t);v.gain.linearRampToValueAtTime(p.volume*.001,t+.008);v.gain.exponentialRampToValueAtTime(.0001,t+.155)
+ z.connect(v).connect(ac.destination);z.start(t);z.stop(t+.16)})}catch{}
+}
+function picture(){let c=$('canvas');if(c)paint(c,p,phase,p.round?.mode,p.round?p.round.pos/p.round.items.length:0)}
+function scene(){return '<div class="scene"><canvas width="216" height="110" aria-label="開拓中のねこの島"></canvas>'+btn('⛺ はじまりの島　Lv.'+(1+Math.floor(p.xp/10)),'base')+'<span class="badge">🪙 '+p.coins+'</span>'+btn(names[p.cat]+' ！','pet','bubble')+'</div>'}
+function show(html,where,nav=true){
+ page=where;active=false
+ $('header').innerHTML='<strong>🐾 ねこ開拓隊</strong><div class="line">'+btn(p.volume?'🔊':'🔇','sound')+btn('⚙ 設定','settings')+'</div>'
+ $('nav').innerHTML=nav?['🏝️ 島','📚 練習','🏡 建築','🐾 仲間','📊 記録'].map((v,i)=>{let [icon,t]=v.split(' '),id=['home','train','base','pets','report'][i];return btn('<span>'+icon+'</span>'+t,id,where===id?'on':'')}).join(''):''
+ main.className=where;main.innerHTML=html;picture();window.scrollTo(0,0)
+}
+function pop(html){modal.innerHTML=wrap(html+btn('閉じる','close','flat'));if(!modal.open)modal.showModal()}
+function sums(d){return p.log.filter(s=>s.d===d)}
+const duration=d=>sums(d).reduce((n,s)=>n+s.ms,0)
+function tile(ic,name,sub,act,cls=''){return btn('<i>'+ic+'</i><div>'+name+'<small>'+sub+'</small></div>',act,'tile '+cls)}
+function home(){
+ sid=0
+ let ms=duration(day()),n=sums(day()).flatMap(s=>s.answers).length,days=left(),r=p.round,due=reviewKeys().length
+ let tag=days>0?'入試まで あと'+days+'日':days===0?'今日は入試の日':'おつかれさま！'
+ show(scene()+wrap(split('<h2>今日のミッション</h2>',p.show?'<span class="pill">'+tag+'</span>':'')+
+ card(split('<b>⏱ 学習時間</b>','<b class="big">'+Math.floor(ms/60000)+'</b> / 60 分')+bar(ms/3600000)+split('<small>今日の挑戦　'+n+'問</small>','<small>'+(ms>=3600000?'目標達成！':Math.min(6,Math.floor(ms/600000))+' / 6 区間 ・ 10分ずつ')+'</small>'))+
+ btn((r?'▶　冒険をつづける':'⚔　冒険に出発！')+'<small>'+(r?(r.pos+1)+' / '+r.items.length+' 問目':'数学と国語 ・ 3問で宝箱')+'</small>',r?'resume':'start mix','hero')+
+ '<div class="grid">'+tile('⛏️','数学の鉱山','計算から始める','start 0','blue')+tile('📜','国語の森','漢字とことば','start 1','pink')+tile('🛡️','防衛戦','5問で島を守る','start fight','mint')+tile('💎','おさらい',due?'復習 '+due+'単元':'これまでの苦手','start review','gold')+'</div>'+
+ split('<small>🪙 3問で仲間くじ1回分！</small>',btn('単元別・模試 →','train','flat'))+card('<h3>🗓 1月13日までの作戦</h3><p>'+strategy()+'</p><small>朝・夕・夜に20分ずつ。10分ごとにひと息つこう。紙と鉛筆も用意してね。</small>')),'home')
+}
+function strategy(){let n=left();return n>10?'まずは九九と正負の数。国語は漢字とことわざから！':n>8?'分数と累乗、季語を練習しよう。':n>6?'文字式・代入と現代仮名遣いに挑戦。':n>4?'方程式・平方根と短文読解を強化しよう。':n>2?'因数分解と関数に挑戦。長文は段落ごとに読もう。':n>1?'40分の模試で力試し。間違えた型をおさらい。':'できる問題を少しだけ確認。早めに休もう。'}
+function skill(key){return p.skills[key]||{streak:0,count:0,due:'',ok:0}}
+function reviewKeys(all=false){return Object.keys(p.skills).filter(k=>skill(k).due&&(all||skill(k).due<=day())).sort((a,b)=>skill(a).due.localeCompare(skill(b).due))}
+function train(s=subject){
+ subject=+s
+ show(wrap('<h1>📚 練習と力試し</h1><div class="row">'+subjects.map((t,i)=>btn(t,'train '+i,i===subject?'dark':'')).join('')+'</div>'+
+ card('<h3>'+subjects[subject]+'の模擬試験</h3><small>40分・'+(subject?'33':'20')+'問。ヒントなし、終了後に答え合わせ。中断中も時計は進みます。</small>'+btn('模試に挑む','start mock '+subject,'gold'))+
+ '<h2>単元を選んで3問</h2><small>まずは選択式。自信がついたら入力式も試そう。</small>'+topics[subject].map((v,i)=>{let z=skill(subject+'-'+i);return card(split('<b>'+(i+1)+'　'+v+'</b>','<small>初回正解 '+z.ok+'/'+z.count+'</small>')+bar(z.ok/(z.count||1))+'<div class="row">'+btn('練習','start unit '+subject+' '+i,'mint')+btn('実戦','start hard '+subject+' '+i,'blue')+'</div>')}).join('')),'train')
+}
+function make(s,i,hard=false,j){
+ let key=s+'-'+i,lasts=p.recent[key]||[],q
+ if(s){let arr=sets[i].map((_,k)=>k);j??=pick(arr.filter(k=>!lasts.includes(k)));if(j==null)j=pick(arr);q=language(i,j)}
+ else for(let tries=0;tries<10;tries++){q=calc(i,!hard&&skill(key).streak<3,hard);j=q.title;if(!lasts.includes(j))break}
+ p.recent[key]=[j,...lasts].slice(0,s?Math.min(12,sets[i].length-1):6)
+ return {...q,s,i,key,input:hard&&(!s||[0,1,4].includes(i)||i===6&&q.title.includes('抜き出')),hinted:false,wrong:0}
+}
+function choose(s,avoid=[]){
+ let order=s?[0,2,3,4,1,5,6,7,8]:[0,1,2,3,4,5,6,7,9,11,8,10,12,13,14,15,16]
+ let index=order.findIndex(i=>skill(s+'-'+i).streak<2)
+ if(index<0)index=order.length-1
+ let i=pick([order[index],order[index],order[Math.max(0,index-1)],order[Math.min(order.length-1,index+1)]])
+ if(avoid.includes(i))i=order.find(z=>!avoid.includes(z)&&skill(s+'-'+z).streak<2)??pick(order.filter(z=>!avoid.includes(z)))
+ return make(s,i,skill(s+'-'+i).streak>=3&&Math.random()<.55)
+}
+function start(mode,s,i,force){
+ if(mode==='review'&&!reviewKeys(true).length){toast('苦手の記録はまだないよ。まずは冒険へ！');return}
+ if(p.round&&!force){pop('<h2>途中の冒険があります</h2><p>新しく始めると、途中の冒険には戻れません。解答済みの記録とコインは残ります。</p>'+btn('続きから遊ぶ','resume','mint')+btn('新しく始める','replace '+mode+' '+(s||0)+' '+(i||0)));return}
+ s=+s;i=+i
+ let items=[],due=reviewKeys(),pool=reviewKeys(true)
+ if(mode==='mock'){
+ if(!s)items=[2,3,4,5,6,7,8,7,9,10,10,10,11,11,12,13,14,15,15,16].map((k,index)=>{
+ let q=make(0,k,true)
+ if(index===9||index===17)Object.assign(q,calc(k,true,true))
+ return q
+ })
+ else {
+ let ids=shuffle(words.map((_,k)=>k)),st=num(0,1)*3
+ const add=(k,n)=>shuffle(sets[k].map((_,j)=>j)).slice(0,n).forEach(j=>items.push(make(1,k,true,j)))
+ ids.slice(0,6).forEach((j,k)=>items.push(make(1,k<3?0:1,true,j)))
+ for(let j=0;j<3;j++)items.push(make(1,8,true,st+j))
+ add(5,3);add(6,5);add(7,1);[2,3,4].forEach(k=>add(k,5))
+ }
+ }else for(let k=0;k<(mode==='fight'?5:3);k++){
+ let rev=mode==='review'?pool[k%pool.length]:mode==='mix'&&k===1?due[0]:null
+ if(mode==='unit'||mode==='hard')items.push(make(s,i,mode==='hard'))
+ else if(rev)items.push(make(...rev.split('-').map(Number)))
+ else {
+ let sub=['0','1'].includes(mode)?+mode:(p.turn+k)%2
+ if(mode==='mix'&&k===2&&items.every(q=>q.s===items[0].s))sub=1-items[0].s
+ items.push(choose(sub,items.filter(q=>q.s===sub).map(q=>q.i)))
+ }
+ }
+ p.turn++;p.round={items,mode,pos:0,score:0,earned:0,end:mode==='mock'?Date.now()+2400000:0};save();resume()
+}
+function resume(){if(!p.round)return home();sid=Date.now();quiz()}
+function session(t=Date.now()){
+ let s=p.log.at(-1),d=day(t)
+ if(!s||s.id!==sid||s.d!==d){s={id:sid,d,start:t,end:t,ms:0,answers:[]};p.log.push(s)}
+ return s
+}
+function record(t=Date.now()){
+ if(!active||!sid)return
+ let stop=Math.min(t,last+90000,p.round?.end||Infinity)
+ if(stop>tick){
+ let a=tick
+ while(a<stop){let b=Math.min(stop,Date.parse(day(a))+54000000),s=session(a);s.end=b;s.ms+=b-a;a=b}
+ }
+ tick=t
+}
+function awaken(){record();last=tick=Date.now();if(paused){paused=false;toast('計測を再開しました')}}
+for(let ev of ['pointerdown','keydown','scroll'])document.addEventListener(ev,awaken,{passive:true})
+document.addEventListener('visibilitychange',()=>{if(document.hidden){record();active=false;save()}else if(page==='quiz'){last=tick=Date.now();active=true;timer()}})
+window.addEventListener('pagehide',()=>{record();save()})
+function timer(){
+ let r=p.round;if(!r)return
+ if(r.end&&Date.now()>=r.end&&page==='quiz'){finish();return}
+ if(page!=='quiz')return
+ record()
+ let el=$('#clock')
+ if(el)el.textContent=r.end?new Date(r.end-Date.now()).toISOString().slice(14,19):secs(duration(day()))
+ if(active&&Date.now()-last>90000&&!paused){paused=true;toast('計測を一時停止中。タップで再開')}
+}
+setInterval(()=>{if(!document.hidden){timer();if(active)save()}},1000)
+setInterval(()=>{if(!document.hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches){phase++;picture()}},300)
+function figure(q){
+ let d=q.diagram
+ if(!d)return ''
+ if(d==='lift')return '<div class="center hint">🛗 地上 ＝ 0<br>← 地下　−2　−1　0　1　2　地上より上 →</div>'
+ let circle=d.startsWith('circle'),ang=Number(d.slice(6))*Math.PI/90
+ return '<svg viewBox="0 0 200 135" width="200" fill="none" stroke="#18364a" stroke-width="2">'+(circle?'<circle cx="100" cy="70" r="58"/><path d="M42 70 L'+(100+58*Math.cos(ang))+' '+(70-58*Math.sin(ang))+' L158 70Z"/><g stroke="none" fill="#18364a"><text x="25" y="75">A</text><text x="162" y="75">B</text><text x="'+(98+58*Math.cos(ang))+'" y="'+(66-58*Math.sin(ang))+'">C</text></g>':'<path d="M30 15 V115 H164 Z M30 105 H40 V115"/><text x="104" y="57" stroke="none" fill="#18364a">?</text>')+'</svg>'
+}
+function quiz(){
+ let r=p.round;if(!r)return home()
+ if(r.end&&Date.now()>=r.end)return finish()
+ let q=r.items[r.pos],done=!!q.result
+ let pad=q.s?'':'<div class="tabs">'+['−','+','/','x','²','√','(',')','=',',','⌫'].map(x=>btn(x,'key '+x,'blue')).join('')+'</div>'
+ let input=q.input?'<form><input id="answer" type="text" maxlength="70" '+(!q.s&&/^-?\d+$/.test(q.a)&&+q.a>=0?'inputmode="numeric"':'')+' placeholder="答えを入力" autocomplete="off" aria-label="答え">'+pad+'<p><small>'+(q.s?q.i===1?'紙に書いた漢字を入力して確認':'ひらがな、または指定された文字で入力':'数値は単位なし。分数は 2/3、二乗は ^2、解はカンマ区切り。')+'</small></p><button class="dark" style="width:100%">決定</button></form>':'<div class="grid opts '+(q.opts.some(o=>o.length>8)?'one':'')+'">'+q.opts.map((o,n)=>btn(o,'answer '+n)).join('')+'</div>'
+ let help=!r.end?btn(q.hinted?'選択肢で挑戦':'💡 ヒント',q.hinted?'choices':'hint','flat',q.hinted&&!q.input):''
+ let feedback=done?'<div class="card '+(q.result==='skip'?'wrong':'good')+'"><h2>'+(q.result==='skip'?'次に試そう':q.result==='ok'?'大正解！ ＋10 🪙':'できた！ ＋10 🪙')+'</h2><b>答え　'+q.a+'</b><p>'+q.why+'</p>'+btn(r.pos+1===r.items.length?'宝箱を開ける 🎁':'次へ →','next','hero')+'</div>':(q.hinted?'<div class="hint">💡 '+q.hint+'</div>':'')+input+'<div class="split">'+help+btn(r.end?'未回答で次へ':'解説を見る・パス','pass','flat')+'</div>'
+ show((r.end?'':scene())+wrap(split(btn('‹ 中断','pause','flat'),'<b>'+(r.pos+1)+' / '+r.items.length+'</b>　⏱ <span id="clock"></span>')+bar((r.pos+(done?1:0))/r.items.length)+
+ split('<span class="pill">'+subjects[q.s]+' ・ '+topics[q.s][q.i]+'</span>',r.end?'模試':r.mode==='fight'?'敵 HP '+(r.items.length-r.score):'🪙 '+p.coins)+
+ (q.body?card('<p class="story">'+q.body+'</p>'):'')+figure(q)+'<h1 class="q">'+q.title+'</h1>'+feedback+(r.end?btn('ここで採点する','end','flat'):'')),'quiz',false)
+ active=!document.hidden;tick=last=Date.now();paused=false;timer()
+ if(done&&q.body.length>140)$('.quiz .card:last-child')?.scrollIntoView()
+}
+function normalize(s){return s.normalize('NFKC').replace(/[ー−–]/g,'-').replace(/\s|\^/g,'').replace(/^x=/,'').replaceAll('、',',').toLowerCase()}
+function correct(q,v){
+ let a=normalize(q.a),x=normalize(v)
+ if(a===x)return true
+ if(q.s)return false
+ if(q.i===12)return a.split(',').sort().join()==x.split(',').sort().join()
+ if(q.i===10&&a.includes(')('))return a.split(')(').map(z=>z.replace(/[()]/g,'')).reverse().map(z=>'('+z+')').join('')===x
+ let val=s=>{if(!/^-?\d+(\/\d+)?$/.test(s))return NaN;let [m,n=1]=s.split('/');return m/n}
+ return val(x)===val(a)
+}
+function answer(v,pass=false){
+ let r=p.round,q=r.items[r.pos];if(q.result)return
+ if(r.end&&Date.now()>=r.end)return finish()
+ let ok=!pass&&correct(q,v),first=ok&&!q.hinted&&!q.wrong
+ if(!ok&&!pass&&!r.end){
+ q.wrong++;q.hinted=true;sound('hint');save();quiz();toast('もう一度！ ヒントを見てみよう');return
+ }
+ record();let s=session(),z=skill(q.key)
+ let result=q.result=pass?'skip':first?'ok':ok?'help':'miss'
+ q.given=pass?'':v
+ s.answers.push({t:Date.now(),s:q.s,i:q.i,result,title:q.title,answer:q.a,tries:q.wrong+1,choice:!q.input})
+ if(first){z.ok++;z.streak++;if(z.due){z.stage=(z.stage||0)+1;z.due=z.stage>=3?'':day(Date.now()+[0,3,7][Math.min(2,z.stage)]*86400000)}}else{z.streak=0;z.stage=0;z.due=day(Date.now()+86400000)}
+ z.count++;p.skills[q.key]=z
+ if(ok){p.xp++;p.coins+=10;r.earned+=10;r.score++}
+ save()
+ if(r.end)return next()
+ sound(ok?r.mode==='fight'?'hit':'yes':'hint');quiz()
+}
+function next(){
+ let r=p.round;if(!r.items[r.pos]?.result)return
+ if(r.pos+1>=r.items.length)return finish()
+ r.pos++;save();quiz()
+}
+function finish(){
+ let r=p.round;if(!r)return
+ record();active=false;sid=0
+ if(modal.open)modal.close()
+ let bonus=r.score?num(3,10):0;p.coins+=bonus;p.round=null;save();sound('win')
+ let retry=r.items.filter(q=>q.result!=='ok'),first=r.items.length-retry.length,ms=duration(day())
+ show(wrap(card('<div class="center"><div style="font-size:54px">'+(r.end?'📝':bonus?'🎁':'🐾')+'</div><h1>'+(r.end?'模試の結果':r.mode==='fight'&&r.score?'防衛成功！':'冒険おつかれさま！')+'</h1><p class="big">'+first+' / '+r.items.length+' 問</p><p>ヒントなしで初回正解</p><p>獲得 🪙 '+(r.earned+bonus)+'　うち宝箱 ＋'+bonus+'</p></div>'+bar(ms/3600000)+'<small>今日 '+secs(ms)+' / 60分　'+(ms>=3600000?'目標達成！':'疲れたらひと休みしよう。')+'</small>')+
+ '<div class="row">'+btn('島に戻る','home','mint')+btn('もう一度','start '+r.mode+' '+r.items[0].s+' '+r.items[0].i,'gold')+'</div>'+btn('🐾 仲間くじへ　🪙 '+p.coins,'pets')+
+ '<h2>答え合わせ</h2>'+r.items.map((q,i)=>card('<small>'+(i+1)+'　'+topics[q.s][q.i]+'</small>'+(q.body?'<details><summary>本文</summary><p class="story">'+q.body+'</p></details>':'')+'<b>'+q.title+'</b><p>'+(q.result==='ok'?'✅':q.result==='help'?'💡':'🔍')+' '+escapeText(q.given||'未回答')+'　正解 '+q.a+'</p><small>'+q.why+'</small>')).join('')),'result')
+}
+function base(){
+ show(scene()+wrap(split('<h1>島を開拓しよう</h1>','🪙 '+p.coins)+'<p>好きな順に建てよう。建物は島に残るよ。</p>'+buildings.map((v,i)=>card(split('<b>'+['🗼','🔨','📚','⚓','🏰'][i]+' '+v+'</b>',p.build.includes(i)?'完成！':btn('建てる 🪙 '+(30+i*20),'buy '+i,'gold',p.coins<30+i*20)))).join('')+btn('🛡 防衛戦へ','start fight','hero')),'base')
+}
+function pets(){
+ show(wrap(split('<h1>ねこ図鑑　'+p.level.filter(Boolean).length+'/8</h1>','🪙 '+p.coins)+btn('🎁 仲間くじ　30 🪙','draw','hero',p.coins<30||p.level.every(x=>x>=3))+'<small>新しい仲間か進化が必ず当たるよ。Lv.3で王冠をゲット！</small><div class="grid">'+names.map((n,i)=>'<div class="card center"><img alt="" class="cat" style="'+(p.level[i]?'':'filter:brightness(0) opacity(.25)')+'" src="'+portrait(i,3,p.level[i])+'"><b>'+(p.level[i]?n+' Lv.'+p.level[i]:'？？？')+'</b>'+btn(p.cat===i?'相棒':p.level[i]?'相棒にする':'未発見','cat '+i,p.cat===i?'mint':'',!p.level[i]||p.cat===i)+'</div>').join('')+'</div>'),'pets')
+}
+function draw(){
+ let ids=p.level.map((l,i)=>i).filter(i=>p.level[i]<3)
+ if(p.coins<30||!ids.length)return
+ let i=pick(ids);p.level[i]++;p.coins-=30;save();pets();sound('pop')
+ pop('<div class="center"><h2>'+(p.level[i]>1?'進化した！':'仲間になった！')+'</h2><img alt="" width="142" src="'+portrait(i,4,p.level[i])+'"><h1>'+names[i]+' Lv.'+p.level[i]+'</h1></div>'+btn('相棒にする','cat '+i,'gold'))
+}
+function stats(list){
+ let a=list.flatMap(s=>s.answers),n=a.filter(x=>x.result!=='skip'),ms=list.reduce((t,s)=>t+s.ms,0)
+ return {a,ms,n:n.length,m:n.filter(x=>!x.s).length,j:n.filter(x=>x.s).length,ok:n.filter(x=>x.result==='ok').length,h:n.filter(x=>x.result==='help').length,skip:a.length-n.length}
+}
+function brief(list){
+ let z=stats(list);return secs(z.ms)+'　'+z.n+'問（数学'+z.m+'・国語'+z.j+'）\n初回正解 '+z.ok+'　ヒント・再挑戦で正解 '+z.h+'　未正解 '+(z.n-z.ok-z.h)+'　パス '+z.skip
+}
+function reportText(start=reportDay){
+ let rows=p.log.filter(s=>s.d>=start&&s.d<=reportDay)
+ return ['ねこ開拓隊　学習記録',start===reportDay?start:start+' 〜 '+reportDay,'合計 '+brief(rows),...rows.map(s=>s.d.slice(5)+' '+time(s.start)+'〜'+time(s.end)+'　'+brief([s])+'\n'+[...new Set(s.answers.map(a=>topics[a.s][a.i]))].join('・')),'時間は目安（日本時間）'].join('\n\n')
+}
+function report(d=reportDay){
+ reportDay=d;let list=sums(d),z=stats(list),days=Array.from({length:7},(_,i)=>day(Date.parse(d)-(6-i)*86400000)),week=stats(p.log.filter(s=>days.includes(s.d))),w=reviewKeys(true)
+ show(wrap(split('<h1>学習記録</h1>',btn('今日','today','flat'))+
+ '<div class="row">'+btn('‹','date -1')+'<input id="date" type="date" style="flex:4" value="'+d+'" max="'+day()+'">'+btn('›','date 1','',d>=day())+'</div>'+
+ card(split('<h2>'+secs(z.ms)+'</h2>',list.filter(s=>s.answers.length).length+'回 ・ '+z.n+'問')+bar(z.ms/3600000)+'<div class="row center"><div class="blue">数学 '+z.m+'問</div><div class="pink">国語 '+z.j+'問</div></div><p>初回正解 '+z.ok+'　ヒント・再挑戦 '+z.h+'<br>未正解 '+(z.n-z.ok-z.h)+'　パス '+z.skip+'</p><small>問題・解説を開いていた時間の目安。画面を閉じた時間、建築、90秒を超える無操作は除外。選択式を含み、パスは問題数に含みません。</small>')+
+ '<div class="row">'+btn('この日分を共有','share 1','mint')+btn('7日分を共有','share 7','blue')+'</div><small>このブラウザに保存中。共有ボタンから保護者のスマホへ送れます。自動送信はしません。</small>'+
+ card('<h3>選んだ日までの7日間</h3><b>'+secs(week.ms)+'・'+week.n+'問</b>'+days.map(k=>'<div class="row"><small>'+k.slice(5)+'</small><div style="flex:3">'+bar(duration(k)/3600000)+'</div><small>'+Math.floor(duration(k)/60000)+'分</small></div>').join(''))+
+ '<h2>いつ・何を学んだ？</h2>'+(list.length?list.slice().reverse().map(s=>card(split('<b>'+time(s.start)+' 〜 '+time(s.end)+'</b>',secs(s.ms))+'<p>'+[...new Set(s.answers.map(a=>topics[a.s][a.i]))].join('・')+'</p><details><summary>解答の内訳（'+s.answers.length+'件）</summary>'+s.answers.map(a=>'<hr><small>'+time(a.t)+'　'+({ok:'初回正解',help:'ヒント・再挑戦',skip:'パス',miss:'未正解'})[a.result]+' ・ '+(a.choice?'選択':'入力')+'</small><p>'+a.title+'</p><small>正解 '+a.answer+'</small>').join('')+'</details>')).join(''):'<p>この日の記録はありません。</p>')+
+ card('<h3>次に復習する単元（全期間）</h3>'+(w.map(k=>{let [s,i]=k.split('-');return topics[s][i]}).join('、')||'まだありません'))+
+ card("<small>ブラウザのデータを消すと記録も消えます。定期的に7日分の共有で控えを残してください。</small>")),"report")
+}
+async function share(n){
+ let text=reportText(day(Date.parse(reportDay)-(n-1)*86400000))
+ if(navigator.share)try{await navigator.share({title:'学習記録',text});return}catch(e){if(e.name==='AbortError')return}
+ pop('<h3>保護者へ共有</h3><textarea rows="9" readonly style="width:100%">'+escapeText(text)+'</textarea>'+btn('コピー','copy','mint'))
+}
+modal.addEventListener('close',()=>{if(page==='quiz'&&!document.hidden){active=true;tick=last=Date.now()}})
+function settings(){
+ pop('<h2>設定</h2><label>効果音　<input type="range" id="vol" min="0" max="100" value="'+p.volume+'"></label><label><input type="checkbox" id="count" '+(p.show?'checked':'')+'> 1月13日までの残り日数を表示</label><hr><b>Pixel でホーム画面に追加</b><p>Chrome の右上の ⁝ から「ホーム画面に追加」を選びます。通常のタブで使ってね。</p><small>令和8年度の出題範囲を参考にしたオリジナル類題です。模試の点数は正答数で表示します。記録はこの端末のブラウザ内のみです。</small>'+btn('保護者用の記録へ','report','mint',page==='quiz'))
+}
+document.addEventListener('change',e=>{
+ let el=e.target
+ if(el.id==='date'&&el.value&&el.value<=day())report(el.value)
+ if(el.id==='vol'){p.volume=Number(el.value);sound('yes');soundIcon()}
+ if(el.id==='count'){p.show=el.checked;if(page==='home')home()}
+ save()
+})
+function soundIcon(){let b=$('[data-do=sound]');if(b)b.textContent=p.volume?'🔊':'🔇'}
+document.addEventListener('submit',e=>{e.preventDefault();let v=$('#answer')?.value.trim();if(v)answer(v);else toast('答えを入れてね')})
+document.addEventListener('click',async e=>{
+ let b=e.target.closest('[data-do]');if(!b)return
+ e.preventDefault()
+ let [cmd,a,i,j]=b.dataset.do.split(' '),r=p.round
+ if(modal.open&&!['copy'].includes(cmd))modal.close()
+ if(cmd!=='answer')sound('tap')
+ switch(cmd){
+ case 'home':home();break
+ case 'sound':p.volume=p.volume?0:35;sound('yes');soundIcon();toast(p.volume?'効果音オン':'効果音オフ');break
+ case 'settings':record();active=false;settings();break
+ case 'pet':sound('pop');toast(pick(['宝箱を探しにいこう！','1問ずつで大丈夫！','今日はどこへ行く？']));break
+ case 'base':base();break
+ case 'buy':{let cost=30+20*a;if(!p.build.includes(+a)&&p.coins>=cost){p.build.push(+a);p.coins-=cost;sound('build');base();toast(buildings[a]+' 完成！')}break}
+ case 'pets':pets();break
+ case 'cat':p.cat=+a;home();break
+ case 'draw':draw();break
+ case 'report':case 'today':report(day());break
+ case 'date':report(day(Date.parse(reportDay)+Number(a)*86400000));break
+ case 'share':share(+a);break
+ case 'copy':try{await navigator.clipboard.writeText($('textarea').value);modal.close();toast('コピーしました')}catch{$('textarea').select()}break
+ case 'train':train(a);break
+ case 'start':case 'replace':start(a,i,j,cmd==='replace');break
+ case 'pause':record();home();break
+ case 'resume':resume();break
+ case 'key':{
+ let el=$('#answer'),k=el.selectionStart
+ el.setRangeText(a==='⌫'?'':a,Math.max(0,k-(a==='⌫'&&k===el.selectionEnd?1:0)),el.selectionEnd,'end');el.focus();break
+ }
+ case 'answer':answer(r.items[r.pos].opts[a]);break
+ case 'hint':r.items[r.pos].hinted=true;quiz();break
+ case 'choices':r.items[r.pos].input=false;quiz();break
+ case 'pass':answer('',true);break
+ case 'next':next();break
+ case 'end':pop('<h2>残りを未回答で採点しますか？</h2>'+btn('採点する','finish','gold'));break
+ case 'finish':finish();break
+ }
+ save()
+})
+home()
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>toast('オフライン保存を利用できません'))
