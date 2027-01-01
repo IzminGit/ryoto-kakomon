@@ -114,3 +114,15 @@ form small{display:block;margin:8px 0}button{user-select:none}
 .ball::before{left:2px;transform:rotate(-16deg)}.ball::after{right:2px;transform:rotate(16deg) scaleX(-1)}
 .ball b{border-color:#562396}
 .winner p{text-shadow:0 2px 3px #101238}
+.albumNav{display:grid;grid-template-columns:44px 1fr 44px;gap:6px}
+.albumNav button{font-size:22px;padding:0}
+.albumNav select{width:100%;font-size:14px;padding:7px}
+.member{gap:5px;padding:10px;align-content:end}
+.member .track{height:6px;margin:0 4px 5px}
+.member .unknown{filter:brightness(0) opacity(.23)}
+.member.maxed{background:linear-gradient(145deg,#fff9bf,#ffe9ef,#e0fafc);border-color:#d8a73c}
+.showtime.tier4{--glow:#fff0a4;--deep:#862ddd}
+.tier4 .beam{background:repeating-conic-gradient(#ff334a,#ffd900 10deg,#46eedb 20deg,#8474ff 30deg,#ff334a 40deg);opacity:.65}
+.winner p{background:#18244bca;padding:4px 12px;border-radius:10px}
+.winner h1{font-size:clamp(24px,7vw,34px)}
+@media(max-height:640px){.winner{gap:8px}.winner img{max-width:22dvh}.winner .rank{font-size:18px}}

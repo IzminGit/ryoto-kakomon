@@ -1,7 +1,29 @@
 'use strict'
 const $=s=>document.querySelector(s),main=$('main'),modal=$('dialog'),key='island-v1',day=(t=Date.now())=>new Date(t+32400000).toISOString().slice(0,10),time=t=>new Date(t+32400000).toISOString().slice(11,16),left=()=>Math.ceil((Date.parse('2027-01-13')-Date.parse(day()))/86400000)
-const names=['みかん','ソーダ','サーモン','わさび','あずき','もも','ラムネ','きなこ'],buildings=['見張り台','青の工房','魔法の図書館','港の宿','黄金の城'],subjects=['数学','国語'],topics=[math,jp]
-const p=Object.assign({coins:0,cat:0,level:[1,0,0,0,0,0,0,0],build:[],log:[],recent:{},skills:{},xp:0,volume:35,show:true,round:null,turn:0,days:{}},JSON.parse(localStorage.getItem(key)||'{}'))
+// The index is the saved companion ID. Only append to this roster.
+const squads=[
+ ['開拓隊','みかん ソーダ サーモン わさび あずき もも ラムネ きなこ'],
+ ['忍者隊','こはく しぐれ かげろう はやて しのぶ さくら すいれん いなずま'],
+ ['海賊団','アンカー マリン ロブスター モス キャプテン コーラル アクア ゴールド'],
+ ['魔法学校','かぼちゃ しずく あかね よもぎ すみれ いちご ひすい レモン'],
+ ['お料理隊','プリン ソルト トマト バジル ベリー ピーチ ミント バター'],
+ ['宇宙探査隊','マーズ アース フレア オリオン ネビュラ コメット コスモ サニー'],
+ ['森の精霊','どんぐり ききょう もみじ ふたば りんどう つつじ あおば たんぽぽ'],
+ ['雪山救助隊','マロン ブリザード ひばな もみのき こゆき マフラー つらら オーロラ'],
+ ['発明クラブ','ギア スチーム ボルト ピストン ドリル コイル ターボ スパーク'],
+ ['武将隊','とらまる あおい えんじん まつかぜ むらさき さくら丸 みなも きんたろう'],
+ ['竜騎士団','ラヴァ サファイア ルビー ジェイド アメジスト ローズ パール トパーズ'],
+ ['星の守護者','アルタイル リゲル アンタレス スピカ ベガ ミラ シリウス ポラリス']
+]
+const names=squads.flatMap(group=>group[1].split(' '))
+const maxLevel=12,drawCost=30,squadSize=8
+const buildings=['見張り台','青の工房','魔法の図書館','港の宿','黄金の城'],subjects=['数学','国語'],topics=[math,jp]
+const p=Object.assign({coins:0,cat:0,level:[1],build:[],log:[],recent:{},skills:{},xp:0,volume:35,show:true,round:null,turn:0,days:{}},JSON.parse(localStorage.getItem(key)||'{}'))
+p.level=names.map((_,i)=>p.level[i]??0)
+const totalLevels=()=>p.level.reduce((sum,lv)=>sum+lv,0)
+const threshold=group=>group<2?0:24+(group-1)*40
+const opened=()=>squads.filter((_,group)=>threshold(group)<=totalLevels()).length
+let album=Math.floor(p.cat/squadSize)
 let page='home',sid=0,active=false,last=0,tick=0,phase=0,ac,toastId,reportDay=day(),subject=0,paused=false
 const btn=(label,action,cls='',disabled=false)=>'<button class="'+cls+'" data-do="'+action+'" '+(disabled?'disabled':'')+'>'+label+'</button>',bar=x=>'<div class="track"><b style="width:'+Math.min(100,x*100)+'%"></b></div>',card=s=>'<section class="card">'+s+'</section>',wrap=s=>'<div class="pad">'+s+'</div>',split=(l,r)=>'<div class="split"><div>'+l+'</div><div>'+r+'</div></div>',escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),secs=ms=>Math.floor(ms/60000)+'分'+Math.floor(ms/1000%60)+'秒'
 function toast(t){clearTimeout(toastId);$('#toast').textContent=t;toastId=setTimeout(()=>$('#toast').textContent='',2300)}
@@ -264,12 +286,43 @@ function base(){
  show(scene()+wrap(split('<h1>島を開拓しよう</h1>','🪙 '+p.coins)+'<p>好きな順に建てよう。建物は島に残るよ。</p>'+buildings.map((v,i)=>card(split('<b>'+['🗼','🔨','📚','⚓','🏰'][i]+' '+v+'</b>',p.build.includes(i)?'完成！':btn('建てる 🪙 '+(30+i*20),'buy '+i,'gold',p.coins<30+i*20)))).join('')+btn('🛡 防衛戦へ','start fight','hero')),'base')
 }
 function pets(){
- show(wrap(split('<h1>ねこ図鑑　'+p.level.filter(Boolean).length+'/8</h1>','🪙 '+p.coins)+btn('🎁 仲間くじ　30 🪙','draw','hero',p.coins<30||p.level.every(x=>x>=3))+'<small>新しい仲間か進化が必ず当たるよ。Lv.3で王冠をゲット！</small><div class="grid">'+names.map((n,i)=>'<div class="card center"><img alt="" class="cat" style="'+(p.level[i]?'':'filter:brightness(0) opacity(.25)')+'" src="'+portrait(i,3,p.level[i])+'"><b>'+(p.level[i]?n+' Lv.'+p.level[i]:'？？？')+'</b>'+btn(p.cat===i?'相棒':p.level[i]?'相棒にする':'未発見','cat '+i,p.cat===i?'mint':'',!p.level[i]||p.cat===i)+'</div>').join('')+'</div>'),'pets')
+ const total=totalLevels(),limit=names.length*maxLevel,unlocked=opened()
+ const found=p.level.filter(Boolean).length,maxed=p.level.filter(l=>l===maxLevel).length
+ const next=unlocked<squads.length?'あと'+(threshold(unlocked)-total)+'回で「'+squads[unlocked][0]+'」が登場！':'全チーム解放！'
+ const options=squads.map(([label],j)=>{
+  const count=p.level.slice(j*8,j*8+8).filter(Boolean).length
+  return '<option value="'+j+'" '+(album===j?'selected':'')+'>'+(j>=unlocked?'🔒 ':'')+(j+1)+'　'+label+'　'+count+'/8</option>'
+ }).join('')
+ const cards=names.slice(album*8,album*8+8).map((name,index)=>{
+  const id=album*8+index,lv=p.level[id],selected=p.cat===id
+  return '<div class="card member center '+(lv===maxLevel?'maxed':'')+'"><small>No.'+String(id+1).padStart(3,'0')+'</small>'+
+   '<img alt="" class="cat '+(lv?'':'unknown')+'" src="'+portrait(id,3,lv)+'"><b>'+(lv?name:'？？？')+'</b>'+
+   '<small>'+(lv===maxLevel?'👑 MAX':lv?'Lv.'+lv+' / '+maxLevel:album>=unlocked?'未解放':'未発見')+'</small>'+bar(lv/maxLevel)+
+   btn(selected?'相棒':lv?'相棒にする':'未加入','cat '+id,selected?'mint':'',!lv||selected)+'</div>'
+ }).join('')
+ show(wrap(split('<h1>ねこ図鑑</h1>','🪙 '+p.coins)+
+  card(split('<b>仲間 '+found+' / '+names.length+'</b>','👑 最大Lv. '+maxed+'匹')+bar(total/limit)+
+  '<small>合計Lv. '+total+' / '+limit+'　・　'+unlocked+' / '+squads.length+'チーム</small><b>'+next+'</b>')+
+  btn(total===limit?'🏆 全員が最高レベル！':'🎁 仲間くじ　'+drawCost+' 🪙','draw','hero',p.coins<drawCost||total===limit)+
+  '<small>必ず仲間が増えるか、Lv.が1上がるよ。Lv.3で王冠、6で翼、9で星、12で虹のオーラ！</small>'+
+  '<div class="albumNav">'+btn('‹','album -1','',album===0)+'<select id="album" aria-label="チームを選択">'+options+'</select>'+btn('›','album 1','',album===squads.length-1)+'</div>'+
+  (album>=unlocked?'<div class="hint">合計Lv.'+threshold(album)+'で解放。あと'+(threshold(album)-total)+'回！</div>':'')+
+  '<div class="grid">'+cards+'</div>'),'pets')
+}
+function switchAlbum(index){
+ const y=window.scrollY
+ album=index;pets();window.scrollTo(0,y)
 }
 function draw(){
- let ids=p.level.map((l,i)=>i).filter(i=>p.level[i]<3)
- if(p.coins<30||!ids.length)return
- let i=pick(ids);p.level[i]++;p.coins-=30;save();pets();reveal(i)
+ if(p.coins<drawCost)return
+ const before=opened(),end=before*squadSize
+ const ids=p.level.slice(0,end).map((_,i)=>i).filter(i=>p.level[i]<maxLevel)
+ if(!ids.length)return
+ // Welcome each newly opened squad with a guaranteed first recruit.
+ const fresh=ids.filter(i=>i>=end-squadSize)
+ const i=pick(fresh.length===squadSize&&fresh.every(j=>!p.level[j])?fresh:ids)
+ p.level[i]++;p.coins-=drawCost;album=Math.floor(i/squadSize)
+ save();pets();reveal(i,opened()>before)
 }
 function stats(list){
  let a=list.flatMap(s=>s.answers),n=a.filter(x=>x.result!=='skip'),ms=list.reduce((t,s)=>t+s.ms,0)
@@ -300,10 +353,11 @@ async function share(n){
 }
 modal.addEventListener('close',()=>{if(page==='quiz'&&!document.hidden&&!modal.open){active=true;tick=last=Date.now()}})
 function settings(){
- pop('<h2>設定</h2><label>効果音　<input type="range" id="vol" min="0" max="100" value="'+p.volume+'"></label><label><input type="checkbox" id="count" '+(p.show?'checked':'')+'> 1月13日までの残り日数を表示</label><hr><b>Pixel でホーム画面に追加</b><p>Chrome の右上の ⁝ から「ホーム画面に追加」を選びます。通常のタブで使ってね。</p><small>令和8年度の出題範囲を参考にしたオリジナル類題です。模試の点数は正答数で表示します。記録はこの端末のブラウザ内のみです。</small>'+btn('保護者用の記録へ','report','mint',page==='quiz'))
+ pop('<h2>設定</h2><small>ねこ開拓隊　図鑑拡張版 ・ 96匹 / Lv.12</small><label>効果音　<input type="range" id="vol" min="0" max="100" value="'+p.volume+'"></label><label><input type="checkbox" id="count" '+(p.show?'checked':'')+'> 1月13日までの残り日数を表示</label><hr><b>Pixel でホーム画面に追加</b><p>Chrome の右上の ⁝ から「ホーム画面に追加」を選びます。通常のタブで使ってね。</p><small>令和8年度の出題範囲を参考にしたオリジナル類題です。模試の点数は正答数で表示します。記録はこの端末のブラウザ内のみです。</small>'+btn('保護者用の記録へ','report','mint',page==='quiz'))
 }
 document.addEventListener('change',e=>{
  let el=e.target
+ if(el.id==='album')switchAlbum(Number(el.value))
  if(el.id==='date'&&el.value&&el.value<=day())report(el.value)
  if(el.id==='vol'){p.volume=Number(el.value);sound('yes');soundIcon()}
  if(el.id==='count'){p.show=el.checked;if(page==='home')home()}
@@ -324,6 +378,7 @@ document.addEventListener('click',async e=>{
  case 'pet':sound('pop');toast(pick(['宝箱を探しにいこう！','1問ずつで大丈夫！','今日はどこへ行く？']));break
  case 'base':base();break
  case 'buy':{let cost=30+20*a;if(!p.build.includes(+a)&&p.coins>=cost){p.build.push(+a);p.coins-=cost;sound('build');base();toast(buildings[a]+' 完成！')}break}
+ case 'album':switchAlbum(album+Number(a));break
  case 'pets':pets();break
  case 'cat':p.cat=+a;home();break
  case 'draw':draw();break
@@ -355,10 +410,13 @@ home()
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>toast('オフライン保存を利用できません'))
 
 // A draw is committed before this presentation starts. Skipping only ends the show.
-function reveal(i){
+function reveal(i,unlock){
  const lv=p.level[i],reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
  const stage=document.createElement('dialog')
- stage.className='showtime tier'+lv
+ const title=({1:'新しい仲間',3:'王冠覚醒',6:'翼の覚醒',9:'星の覚醒',12:'虹の覚醒'})[lv]||'レベルアップ'
+ const next=[3,6,9,12].find(v=>v>lv)
+ const note=unlock?'新チーム「'+squads[opened()-1][0]+'」解放！':next?squads[album][0]+' ・ 次の覚醒はLv.'+next:'最高レベルに到達！'
+ stage.className='showtime tier'+(lv===12?4:lv%3===0?3:lv===1?1:2)
  stage.setAttribute('aria-label','仲間くじ')
  const sparkles=Array.from({length:42},(_,k)=>{
   const angle=k*2.4,radius=105+k%7*28
@@ -373,7 +431,7 @@ function reveal(i){
   timers.forEach(clearTimeout)
   stage.querySelector('.skipFX').remove()
   stage.classList.add('prize')
-  stage.innerHTML='<div class="winner"><div class="beam"></div><div class="confetti">'+sparkles+'</div><section><div class="rank">★ '+['','新しい仲間','進化成功','王冠覚醒'][lv]+' ★</div><img width="200" src="'+portrait(i,8,lv)+'" alt=""><div class="stars">'+'★'.repeat(lv)+'</div><h1>'+names[i]+' <small>Lv.'+lv+'</small></h1><p>'+['','探検隊にようこそ！','ひとまわり強くなった！','最高レベルに到達！'][lv]+'</p></section><div class="actions">'+btn('相棒にする','cat '+i,'hero')+btn('図鑑に戻る','close')+'</div></div>'
+  stage.innerHTML='<div class="winner"><div class="beam"></div><div class="confetti">'+sparkles+'</div><section><div class="rank">★ '+title+' ★</div><img width="200" src="'+portrait(i,8,lv)+'" alt=""><div class="stars">'+'★'.repeat(1+Math.floor(lv/3))+'</div><h1>'+names[i]+' <small>Lv.'+lv+'</small></h1><p>'+note+'</p></section><div class="actions">'+btn('相棒にする','cat '+i,'hero')+btn('図鑑に戻る','close')+'</div></div>'
   stage.addEventListener('click',e=>{if(e.target.closest('[data-do]'))stage.close()})
   stage.querySelector('button').focus({preventScroll:true})
   sound('win')
