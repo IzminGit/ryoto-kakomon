@@ -141,3 +141,7 @@ dialog .pad:has(#updateStatus){gap:10px}
 #logEnabled{vertical-align:middle;min-height:22px;width:20px}
 #eraseConfirm{margin-top:14px}
 #eraseLog{margin-top:8px}
+.fact{background:#fff1bf;padding:12px;color:#594016;font-size:15px;border-radius:12px;border-left:5px solid #edaf28}
+#stepNote:not(:empty){background:#fff1c1;padding:10px;border-radius:10px}
+#stepForm{gap:7px}
+#stepForm input{font-size:20px}

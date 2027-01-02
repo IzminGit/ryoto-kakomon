@@ -69,7 +69,10 @@ function reviewKeys(all=false){return Object.keys(p.skills).filter(k=>skill(k).d
 function train(s=subject){
  subject=+s
  show(wrap('<h1>📚 練習と力試し</h1><div class="row">'+subjects.map((t,i)=>btn(t,'train '+i,i===subject?'dark':'')).join('')+'</div>'+
- card('<h3>'+subjects[subject]+'の模擬試験</h3><small>40分・'+(subject?'33':'20')+'問。ヒントなし、終了後に答え合わせ。中断中も時計は進みます。</small>'+btn('模試に挑む','start mock '+subject,'gold'))+
+ card('<h3>🐾 集中レッスン</h3>'+(subject?
+ '<small>「ゑ」「は行」「やう」の読み方を覚えよう。</small>'+btn('現代仮名遣い 5問','start kana','mint'):
+ '<small>ノートで計算して、途中の数を入れてみよう。</small>'+btn('平方の差で因数分解','start square','mint')+btn('分数・文字式・小数の方程式','start fraction','blue')+btn('関数の代入と直線の式','start slope','gold')))+
+ card('<h3>'+subjects[subject]+'の模擬試験</h3><small>40分・'+(subject?'33':'20')+'問。終了後に答え合わせ。数学の途中式サポートは支援扱い。中断中も時計は進みます。</small>'+btn('模試に挑む','start mock '+subject,'gold'))+
  '<h2>単元を選んで3問</h2><small>まずは選択式。自信がついたら入力式も試そう。</small>'+topics[subject].map((v,i)=>{let z=skill(subject+'-'+i);return card(split('<b>'+(i+1)+'　'+v+'</b>','<small>初回正解 '+z.ok+'/'+z.count+'</small>')+bar(z.ok/(z.count||1))+'<div class="row">'+btn('練習','start unit '+subject+' '+i,'mint')+btn('実戦','start hard '+subject+' '+i,'blue')+'</div>')}).join('')),'train')
 }
 function make(s,i,hard=false,j){
@@ -131,7 +134,8 @@ function start(mode,s,i,force){
  if(force&&p.round)usage.round("切替破棄")
  s=+s;i=+i
  let items=[],due=reviewKeys(),pool=reviewKeys(true)
- if(mode==='mock'){
+ if(['square','fraction','slope','kana'].includes(mode))items=trainingSet(mode)
+ else if(mode==='mock'){
  if(!s)items=[2,3,4,5,6,7,8,7,9,10,10,10,11,11,12,13,14,15,15,16].map((k,index)=>{
  let q=make(0,k,true)
  if(index===9||index===17)Object.assign(q,calc(k,true,true))
@@ -227,7 +231,12 @@ function quiz(){
  if(q.rail)input='<div class="grid opts">'+q.opts.map((o,n)=>btn('🚂 '+o+'の線路','answer '+n,o==='青'?'blue':'pink')).join('')+'</div>'
  if(q.load)input='<div class="center big">'+('🚃'.repeat(q.load))+'</div>'+input
  let help=!r.end?btn(q.hinted?(q.input?'選択肢で挑戦':'ヒント表示中'):'💡 ヒント',q.hinted?'choices':'hint','flat',q.hinted&&!q.input):''
- let feedback=done?'<div class="card '+(q.result==='skip'?'wrong':'good')+'"><h2>'+(q.result==='skip'?'次に試そう':(q.result==='ok'?'大正解！':'できた！')+(q.repeat?' 今日の報酬は獲得済み':' ＋10 🪙'))+'</h2><b>答え　'+q.a+'</b><p>'+q.why+'</p>'+btn(r.pos+1===r.items.length?'宝箱を開ける 🎁':'次へ →','next','hero')+'</div>':(q.hinted?'<div class="hint">💡 '+q.hint+'</div>':'')+input+'<div class="split">'+help+btn(r.end?'未回答で次へ':'解説を見る・パス','pass','flat')+'</div>'
+ const assist=!done&&!q.s&&checkpoints(q).length
+ const panel=assist&&(!r.end||q.guided)?stepPanel(q):''
+ if(assist&&r.end&&!q.guided)input+=btn('途中式サポートを使う（支援扱い）','guided','mint')
+ if(panel)input=panel
+ else if(q.stage)input='<small>✓ 途中式 '+q.stage+'か所を確認。最後の答えを入れよう。</small>'+input
+ let feedback=done?'<div class="card '+(q.result==='skip'?'wrong':'good')+'"><h2>'+(q.result==='skip'?'次に試そう':(q.result==='ok'?'大正解！':'できた！')+(q.repeat?' 今日の報酬は獲得済み':' ＋10 🪙'))+'</h2><b>答え　'+q.a+'</b><p>'+q.why+'</p>'+lessonBreakdown(q)+btn(r.pos+1===r.items.length?'宝箱を開ける 🎁':'次へ →','next','hero')+'</div>':(q.hinted&&!panel&&!r.end?'<div class="hint">💡 '+q.hint+'</div>':'')+input+'<div class="split">'+(panel?'':help)+btn(r.end?'未回答で次へ':'解説を見る・パス','pass','flat')+'</div>'
  show((r.end?'':scene())+wrap(split(btn('‹ 中断','pause','flat'),'<b>'+(r.pos+1)+' / '+r.items.length+'</b>　⏱ <span id="clock"></span>')+bar((r.pos+(done?1:0))/r.items.length)+
  split('<span class="pill">'+subjects[q.s]+' ・ '+topics[q.s][q.i]+'</span>',r.end?'模試':r.mode==='fight'?'敵 HP '+(r.items.length-r.score):'🪙 '+p.coins)+
  (q.body?card('<p class="story">'+q.body+'</p>'):'')+figure(q)+'<h1 class="q">'+q.title+'</h1>'+feedback+(r.end?btn('ここで採点する','end','flat'):'')),'quiz',false)
@@ -247,6 +256,7 @@ function correct(q,v){
  let a=normalize(q.a),x=normalize(v)
  if(a===x)return true
  if(q.s)return false
+ if(q.i===10){x=x.replace(/\)[×*]\(/g,')(');if(a===x)return true}
  if(q.i===15&&a.startsWith('y=')&&a.slice(2)===x)return true
  if(q.i===12)x=x.replaceAll('x=','')
 
@@ -263,6 +273,11 @@ function answer(v,pass=false){
  if(!ok&&!pass&&!r.end){
  usage.questionEvent('誤答・ヒント表示','retry',v)
  q.wrong++;q.hinted=true;sound('hint');save();quiz()
+ if(q.s&&q.i===4){
+ const h=$('.quiz .hint')
+ const i=[...q.a].findIndex((ch,k)=>ch!==v[k])
+ if(h)h.textContent='💡 '+(i<0?'最後の文字の後に余分な文字がないか見直そう。':(i+1)+'文字目に注目。')+' '+q.hint
+ }
  if(q.wrong>=2){let h=$('.quiz .hint');if(h)h.innerHTML+=' <br>もう一歩！ '+q.why}
  if(q.body.length>140)$('.quiz .hint')?.scrollIntoView({block:'center'})
  toast('もう一度！ ヒントを見てみよう');return
@@ -303,7 +318,8 @@ function finish(){
  let retry=r.items.filter(q=>q.result!=='ok'),first=r.items.length-retry.length,ms=duration(day())
  show(wrap(card('<div class="center"><div style="font-size:54px">'+(r.end?'📝':bonus?'🎁':'🐾')+'</div><h1>'+(r.end?'模試の結果':r.mode==='fight'&&r.score===5?'防衛成功！':'冒険おつかれさま！')+'</h1><p class="big">'+first+' / '+r.items.length+' 問</p><p>ヒントなしで初回正解</p>'+(extra?'<p>10分達成！ ＋'+extra+' 🪙　ひと休みしよう</p>':'')+'<p>獲得 🪙 '+(r.earned+bonus+extra)+'　うち宝箱 ＋'+bonus+'</p></div>'+bar(ms/3600000)+'<small>今日 '+secs(ms)+' / 60分　'+(ms>=3600000?'目標達成！':'疲れたらひと休みしよう。')+'</small>')+
  '<div class="row">'+btn('島に戻る','home','mint')+'<button id="again" class="gold" data-id="'+id+'" data-do="start '+r.mode+' '+r.items[0].s+' '+r.items[0].i+'">もう一度</button></div><div id="unlock" class="hint">同じコースは3分休憩。別のコースで今日初めて正解する問題が3問あれば、すぐ解除！</div><small>同じ問題のコインと経験値は1日1回。解き直しも学習記録に残るよ。</small>'+btn('別の単元へ','train','blue')+btn('🐾 仲間くじへ　🪙 '+p.coins,'pets')+
- '<h2>答え合わせ</h2>'+r.items.map((q,i)=>card('<small>'+(i+1)+'　'+topics[q.s][q.i]+'</small>'+(q.body?'<details><summary>本文</summary><p class="story">'+q.body+'</p></details>':'')+'<b>'+q.title+'</b><p>'+(q.result==='ok'?'✅':q.result==='help'?'💡':'🔍')+' '+escapeText(q.given||'未回答')+'　正解 '+q.a+'</p><small>'+q.why+'</small>')).join('')),'result')
+ (r.end?'<p>支援後の正解 '+r.items.filter(q=>q.result==='help').length+'問。自力正解とは別に集計。</p>':'')+
+ '<h2>答え合わせ</h2>'+r.items.map((q,i)=>card('<small>'+(i+1)+'　'+topics[q.s][q.i]+'</small>'+(q.body?'<details><summary>本文</summary><p class="story">'+q.body+'</p></details>':'')+'<b>'+q.title+'</b><p>'+(q.result==='ok'?'✅':q.result==='help'?'💡':'🔍')+' '+escapeText(q.given||'未回答')+'　正解 '+q.a+'</p><small>'+q.why+'</small>'+lessonBreakdown(q))).join('')),'result')
  refreshLock()
 }
 function base(){
@@ -399,7 +415,7 @@ document.addEventListener('change',e=>{
  save()
 })
 function soundIcon(){let b=$('[data-do=sound]');if(b)b.textContent=p.volume?'🔊':'🔇'}
-document.addEventListener('submit',e=>{e.preventDefault();let v=$('#answer')?.value.trim();if(v)answer(v);else toast('答えを入れてね')})
+document.addEventListener('submit',e=>{e.preventDefault();let v=$('#answer')?.value.trim();if(v&&e.target.id==='stepForm')checkStep(v);else if(v)answer(v);else toast('答えを入れてね')})
 document.addEventListener('click',async e=>{
  let b=e.target.closest('[data-do]');if(!b)return
  e.preventDefault()
@@ -435,6 +451,9 @@ document.addEventListener('click',async e=>{
  el.setRangeText(a==='⌫'?'':a,Math.max(0,k-(a==='⌫'&&k===el.selectionEnd?1:0)),el.selectionEnd,'end');el.focus();break
  }
  case 'answer':answer(r.items[r.pos].opts[a]);break
+ case 'guided':{const q=r.items[r.pos];q.guided=true;q.hinted=true;usage.round('模試の途中式支援');quiz();break}
+ case 'direct':r.items[r.pos].direct=true;usage.round('途中式を省略');quiz();break
+ case 'stepHint':{const q=r.items[r.pos];q.hinted=true;q.stepHint=true;usage.round('途中式ヒント');quiz();break}
  case 'hint':record();usage.questionEvent('ヒント');r.items[r.pos].hinted=true;quiz();break
  case 'choices':record();usage.questionEvent('選択式に変更');r.items[r.pos].input=false;quiz();break
  case 'pass':answer('',true);break

@@ -1,7 +1,7 @@
 importScripts('./release.js')
 const prefix = 'neko-island-'
 const cacheName = prefix + RELEASE.version
-const files = ['index.html','release.js','app.js','art.js','questions.js','usage.js','updates.js',
+const files = ['index.html','release.js','app.js','art.js','questions.js','coach.js','usage.js','updates.js',
   'style.css','app.webmanifest','icon.png','small.png']
 
 self.addEventListener('install', event => event.waitUntil((async () => {
