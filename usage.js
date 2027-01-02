@@ -2,8 +2,8 @@
 // Kept apart from the save game. Never store raw keystrokes, free answers or URLs.
 function createUsage(){
   const pref = 'neko-log-off'
-  const modes = {square:'平方の差',fraction:'通分・小数',slope:'関数特訓',kana:'仮名特訓',mix:'冒険',cart:'トロッコ',fight:'防衛戦',0:'数学の鉱山',1:'国語の森',unit:'練習',hard:'実戦',review:'おさらい',mock:'模試'}
-  const screens = {home:'島',quiz:'出題',result:'結果',train:'練習',pets:'図鑑',base:'建築',report:'記録'}
+  const modes = {redo:'模試復習',square:'平方の差',fraction:'通分・小数',slope:'関数特訓',kana:'仮名特訓',mix:'冒険',cart:'トロッコ',fight:'防衛戦',0:'数学の鉱山',1:'国語の森',unit:'練習',hard:'実戦',review:'おさらい',mock:'模試'}
+  const screens = {examList:'復習ノート',home:'島',quiz:'出題',result:'結果',train:'練習',pets:'図鑑',base:'建築',report:'記録'}
   const outcomes = {ok:'初回正解',help:'支援後正解',skip:'パス',miss:'不正解',retry:'誤答'}
   const version = RELEASE.version
   let db, problem = false, cleaned = '', enabled = localStorage.getItem(pref)!=='1'

@@ -59,6 +59,7 @@ function home(){
  show(scene()+wrap(split('<h2>今日のミッション</h2>',p.show?'<span class="pill">'+tag+'</span>':'')+
  card(split('<b>⏱ 学習時間</b>','<b class="big">'+Math.floor(ms/60000)+'</b> / 60 分')+bar(ms/3600000)+split('<small>今日の挑戦　'+n+'問</small>','<small>'+(ms>=3600000?'目標達成！':Math.min(6,Math.floor(ms/600000))+' / 6 区間 ・ 10分ずつ')+'</small>'))+
  btn((r?'▶　冒険をつづける':'⚔　冒険に出発！')+'<small>'+(r?(r.pos+1)+' / '+r.items.length+' 問目':'数学と国語 ・ 3問で宝箱')+'</small>',r?'resume':'start mix','hero')+
+ (p.exams.some(list=>list.some(pendingCount))?btn('📒 模試の間違いを復習','examList '+(p.exams[0].some(pendingCount)?0:1)+' 0','gold'):'')+
  btn('🚂　トロッコ探検　｜　宝石を運ぼう','start cart','mint')+
  '<div class="grid">'+tile('⛏️','数学の鉱山','計算から始める','start 0','blue')+tile('📜','国語の森','漢字とことば','start 1','pink')+tile('🛡️','防衛戦','5問で島を守る','start fight','mint')+tile('💎','おさらい',due?'復習 '+due+'単元':'これまでの苦手','start review','gold')+'</div>'+
  split('<small>🪙 10分ごとに追加で30枚！</small>',btn('単元別・模試 →','train','flat'))+card('<h3>🗓 1月13日までの作戦</h3><p>'+strategy()+'</p><small>朝・夕・夜に20分ずつ。10分ごとにひと息つこう。紙と鉛筆も用意してね。</small>')),'home')
@@ -69,6 +70,7 @@ function reviewKeys(all=false){return Object.keys(p.skills).filter(k=>skill(k).d
 function train(s=subject){
  subject=+s
  show(wrap('<h1>📚 練習と力試し</h1><div class="row">'+subjects.map((t,i)=>btn(t,'train '+i,i===subject?'dark':'')).join('')+'</div>'+
+ btn('📒 模試の復習ノート','examList '+subject+' 0','mint')+
  card('<h3>🐾 集中レッスン</h3>'+(subject?
  '<small>「ゑ」「は行」「やう」の読み方を覚えよう。</small>'+btn('現代仮名遣い 5問','start kana','mint'):
  '<small>ノートで計算して、途中の数を入れてみよう。</small>'+btn('平方の差で因数分解','start square','mint')+btn('分数・文字式・小数の方程式','start fraction','blue')+btn('関数の代入と直線の式','start slope','gold')))+
@@ -236,10 +238,13 @@ function quiz(){
  if(assist&&r.end&&!q.guided)input+=btn('途中式サポートを使う（支援扱い）','guided','mint')
  if(panel)input=panel
  else if(q.stage)input='<small>✓ 途中式 '+q.stage+'か所を確認。最後の答えを入れよう。</small>'+input
- let feedback=done?'<div class="card '+(q.result==='skip'?'wrong':'good')+'"><h2>'+(q.result==='skip'?'次に試そう':(q.result==='ok'?'大正解！':'できた！')+(q.repeat?' 今日の報酬は獲得済み':' ＋10 🪙'))+'</h2><b>答え　'+q.a+'</b><p>'+q.why+'</p>'+lessonBreakdown(q)+btn(r.pos+1===r.items.length?'宝箱を開ける 🎁':'次へ →','next','hero')+'</div>':(q.hinted&&!panel&&!r.end?'<div class="hint">💡 '+q.hint+'</div>':'')+input+'<div class="split">'+(panel?'':help)+btn(r.end?'未回答で次へ':'解説を見る・パス','pass','flat')+'</div>'
+ const redo=r.mode==='redo'
+ if(redo&&q.hinted&&!done)input=teach(q)+(q.lastOption?'<small>「'+escapeText(q.lastOption)+'」は違ったね。ほかの候補を比べよう。</small>':'')+input
+ if(q.opts.length<2&&q.input&&q.hinted)help=''
+ let feedback=done?'<div class="card '+(q.result==='skip'?'wrong':'good')+'"><h2>'+(q.result==='skip'?'次に試そう':(q.result==='ok'?'大正解！':'できた！')+(q.repeat?' 今日の報酬は獲得済み':' ＋10 🪙'))+'</h2><b>答え　'+q.a+'</b><p>'+q.why+'</p>'+(redo?teach(q):'')+lessonBreakdown(q)+btn(r.pos+1===r.items.length?'宝箱を開ける 🎁':'次へ →','next','hero')+'</div>':(q.hinted&&!panel&&!r.end?'<div class="hint">💡 '+q.hint+'</div>':'')+input+'<div class="split">'+(panel?'':help)+btn(r.end?'未回答で次へ':'解説を見る・パス','pass','flat')+'</div>'
  show((r.end?'':scene())+wrap(split(btn('‹ 中断','pause','flat'),'<b>'+(r.pos+1)+' / '+r.items.length+'</b>　⏱ <span id="clock"></span>')+bar((r.pos+(done?1:0))/r.items.length)+
- split('<span class="pill">'+subjects[q.s]+' ・ '+topics[q.s][q.i]+'</span>',r.end?'模試':r.mode==='fight'?'敵 HP '+(r.items.length-r.score):'🪙 '+p.coins)+
- (q.body?card('<p class="story">'+q.body+'</p>'):'')+figure(q)+'<h1 class="q">'+q.title+'</h1>'+feedback+(r.end?btn('ここで採点する','end','flat'):'')),'quiz',false)
+ split('<span class="pill">'+subjects[q.s]+' ・ '+topics[q.s][q.i]+'</span>',redo?'復習・元の問'+q.number:r.end?'模試':r.mode==='fight'?'敵 HP '+(r.items.length-r.score):'🪙 '+p.coins)+
+ (q.body?card('<p class="story">'+q.body+'</p>'):'')+figure(q)+(redo&&!done?'<small>🐾 '+names[p.cat]+'と挑戦！　'+(q.stars?'今度は自分の力で解いてみよう。':'困ったらヒントを使ってね。')+'</small>':'')+'<h1 class="q">'+q.title+'</h1>'+feedback+(r.end?btn('ここで採点する','end','flat'):'')),'quiz',false)
  active=!document.hidden;tick=last=Date.now();paused=false;timer()
  if(done&&q.result!=='skip'&&!q.repeat){
  let scene=$('.scene')
@@ -272,6 +277,7 @@ function answer(v,pass=false){
  let ok=!pass&&correct(q,v),first=ok&&!q.hinted&&!q.wrong
  if(!ok&&!pass&&!r.end){
  usage.questionEvent('誤答・ヒント表示','retry',v)
+ if(r.mode==='redo'&&!q.input)q.lastOption=q.opts.find(o=>o===v)
  q.wrong++;q.hinted=true;sound('hint');save();quiz()
  if(q.s&&q.i===4){
  const h=$('.quiz .hint')
@@ -293,6 +299,7 @@ function answer(v,pass=false){
   q.repeat=!claim(q,r)
   if(!q.repeat){p.xp++;p.coins+=10;r.earned+=10}
  }
+ if(r.mode==='redo')markReview(r,q)
  usage.questionEvent('確定',result,v)
  save()
  if(r.end)return next()
@@ -314,10 +321,12 @@ function finish(){
  let bonus=r.earned>0?num(3,10):0;let milestone=Math.floor(Math.min(duration(day()),3600000)/600000),extra=r.earned?Math.max(0,milestone-(p.days[day()]||0))*30:0
  if(extra)p.days[day()]=milestone;p.coins+=bonus+extra
  usage.round('完了',(r.end&&Date.now()>=r.end?'時間切れ ':r.end&&!r.items.at(-1).result?'途中採点 ':'')+'正解'+r.score+' 獲得'+(r.earned+bonus+extra)+' 残高'+p.coins)
+ const exam=r.end?archiveExam(r.items):r.mode==='redo'?p.exams[r.items[0].s][r.bookIndex]:null
  p.round=null;save();sound('win')
  let retry=r.items.filter(q=>q.result!=='ok'),first=r.items.length-retry.length,ms=duration(day())
- show(wrap(card('<div class="center"><div style="font-size:54px">'+(r.end?'📝':bonus?'🎁':'🐾')+'</div><h1>'+(r.end?'模試の結果':r.mode==='fight'&&r.score===5?'防衛成功！':'冒険おつかれさま！')+'</h1><p class="big">'+first+' / '+r.items.length+' 問</p><p>ヒントなしで初回正解</p>'+(extra?'<p>10分達成！ ＋'+extra+' 🪙　ひと休みしよう</p>':'')+'<p>獲得 🪙 '+(r.earned+bonus+extra)+'　うち宝箱 ＋'+bonus+'</p></div>'+bar(ms/3600000)+'<small>今日 '+secs(ms)+' / 60分　'+(ms>=3600000?'目標達成！':'疲れたらひと休みしよう。')+'</small>')+
- '<div class="row">'+btn('島に戻る','home','mint')+'<button id="again" class="gold" data-id="'+id+'" data-do="start '+r.mode+' '+r.items[0].s+' '+r.items[0].i+'">もう一度</button></div><div id="unlock" class="hint">同じコースは3分休憩。別のコースで今日初めて正解する問題が3問あれば、すぐ解除！</div><small>同じ問題のコインと経験値は1日1回。解き直しも学習記録に残るよ。</small>'+btn('別の単元へ','train','blue')+btn('🐾 仲間くじへ　🪙 '+p.coins,'pets')+
+ show(wrap(card('<div class="center"><div style="font-size:54px">'+(r.end?'📝':bonus?'🎁':'🐾')+'</div><h1>'+(r.end?'模試の結果':r.mode==='redo'?'復習おつかれさま！':r.mode==='fight'&&r.score===5?'防衛成功！':'冒険おつかれさま！')+'</h1><p class="big">'+first+' / '+r.items.length+' 問</p><p>ヒントなしで初回正解</p>'+(extra?'<p>10分達成！ ＋'+extra+' 🪙　ひと休みしよう</p>':'')+'<p>獲得 🪙 '+(r.earned+bonus+extra)+'　うち宝箱 ＋'+bonus+'</p></div>'+bar(ms/3600000)+'<small>今日 '+secs(ms)+' / 60分　'+(ms>=3600000?'目標達成！':'疲れたらひと休みしよう。')+'</small>')+
+ (exam?examCard(exam,r.bookIndex||0):'')+
+ (r.mode==='redo'?btn('島に戻る','home','mint'):'<div class="row">'+btn('島に戻る','home','mint')+'<button id="again" class="gold" data-id="'+id+'" data-do="start '+r.mode+' '+r.items[0].s+' '+r.items[0].i+'">もう一度</button></div><div id="unlock" class="hint">同じコースは3分休憩。別のコースで今日初めて正解する問題が3問あれば、すぐ解除！</div><small>同じ問題のコインと経験値は1日1回。解き直しも学習記録に残るよ。</small>')+btn('別の単元へ','train','blue')+btn('🐾 仲間くじへ　🪙 '+p.coins,'pets')+
  (r.end?'<p>支援後の正解 '+r.items.filter(q=>q.result==='help').length+'問。自力正解とは別に集計。</p>':'')+
  '<h2>答え合わせ</h2>'+r.items.map((q,i)=>card('<small>'+(i+1)+'　'+topics[q.s][q.i]+'</small>'+(q.body?'<details><summary>本文</summary><p class="story">'+q.body+'</p></details>':'')+'<b>'+q.title+'</b><p>'+(q.result==='ok'?'✅':q.result==='help'?'💡':'🔍')+' '+escapeText(q.given||'未回答')+'　正解 '+q.a+'</p><small>'+q.why+'</small>'+lessonBreakdown(q))).join('')),'result')
  refreshLock()
@@ -380,6 +389,7 @@ function report(d=reportDay){
  reportDay=d;let list=sums(d),z=stats(list),days=Array.from({length:7},(_,i)=>day(Date.parse(d)-(6-i)*86400000)),week=stats(p.log.filter(s=>days.includes(s.d))),w=reviewKeys(true)
  show(wrap(split('<h1>学習記録</h1>',btn('今日','today','flat'))+
  '<div class="row">'+btn('‹','date -1')+'<input id="date" type="date" style="flex:4" value="'+d+'" max="'+day()+'">'+btn('›','date 1','',d>=day())+'</div>'+
+ btn('📒 模試の復習ノート','examList '+(p.exams[1][0]?.when>(p.exams[0][0]?.when||0)?1:0)+' 0','blue')+
  btn('改善用ログを開く ・ Codex','usage','mint')+
  card(split('<h2>'+secs(z.ms)+'</h2>',list.filter(s=>s.answers.length).length+'回 ・ '+z.n+'問')+bar(z.ms/3600000)+'<div class="row center"><div class="blue">数学 '+z.m+'問</div><div class="pink">国語 '+z.j+'問</div></div><p>初回正解 '+z.ok+'　ヒント・再挑戦 '+z.h+'<br>未正解 '+(z.n-z.ok-z.h)+'　パス '+z.skip+'</p><small>問題・解説を開いていた時間の目安。画面を閉じた時間、建築、90秒を超える無操作は除外。選択式を含み、パスは問題数に含みません。</small>')+
  '<div class="row">'+btn('この日分を共有','share 1','mint')+btn('7日分を共有','share 7','blue')+'</div><small>このブラウザに保存中。共有ボタンから保護者のスマホへ送れます。自動送信はしません。</small>'+
@@ -408,6 +418,7 @@ function settings(){
 }
 document.addEventListener('change',e=>{
  let el=e.target
+ if(el.id==='examDate')examHub(+el.dataset.s,+el.value)
  if(el.id==='album')switchAlbum(Number(el.value))
  if(el.id==='date'&&el.value&&el.value<=day())report(el.value)
  if(el.id==='vol'){usage.log('音量変更',el.value);p.volume=Number(el.value);sound('yes');soundIcon()}
@@ -436,6 +447,8 @@ document.addEventListener('click',async e=>{
  case 'cat':p.cat=+a;usage.log('相棒変更',names[p.cat]);home();break
  case 'draw':draw();break
  case 'usage':usage.openReport(reportDay);break
+ case 'examList':examHub(+a,+i);break
+ case 'retryExam':case 'forceReview':retryExam(+a,+i,j?+j:undefined,cmd==='forceReview');break
  case 'report':case 'today':report(day());break
  case 'date':report(day(Date.parse(reportDay)+Number(a)*86400000));break
  case 'share':share(+a);break
@@ -463,6 +476,7 @@ document.addEventListener('click',async e=>{
  }
  save()
 })
+initExams()
 home()
 
 
