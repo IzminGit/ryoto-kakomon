@@ -155,6 +155,7 @@ function checkStep(value){
  const parts=normalize(value).split('='),target=step.value.split('=')
  const focus=target.length===2&&parts.length===2?(parts[0]===target[0]?'左辺は合っているよ。右辺を確認。':parts[1]===target[1]?'右辺は合っているよ。左辺の符号と係数を確認。':''):''
  $('#stepNote').textContent=(focus|| (x===-y&&y!==0?'大きさは合ってるよ。符号に注目！ ':'指定の形を確認しよう。 '))+step.why+(q.stepErrors>=2?' ここは '+step.value+'。ノートで確かめて入力しよう。':'')
+ if(q.stepErrors>=2&&$('#guide'))$('#stepNote').insertAdjacentHTML('beforeend','<br>'+btn('🐾 問題の意味から確認','lesson 0','mint'))
  $('#answer').select()
 }
 function trainingSet(type){

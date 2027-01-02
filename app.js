@@ -235,7 +235,7 @@ function quiz(){
  let help=!r.end?btn(q.hinted?(q.input?'選択肢で挑戦':'ヒント表示中'):'💡 ヒント',q.hinted?'choices':'hint','flat',q.hinted&&!q.input):''
  const assist=!done&&!q.s&&checkpoints(q).length
  const panel=assist&&(!r.end||q.guided)?stepPanel(q):''
- if(assist&&r.end&&!q.guided)input+=btn('途中式サポートを使う（支援扱い）','guided','mint')
+ if(assist&&r.end&&!q.guided)input+=btn('解き方・途中式サポート（支援扱い）','guided','mint')
  if(panel)input=panel
  else if(q.stage)input='<small>✓ 途中式 '+q.stage+'か所を確認。最後の答えを入れよう。</small>'+input
  const redo=r.mode==='redo'
@@ -244,7 +244,7 @@ function quiz(){
  let feedback=done?'<div class="card '+(q.result==='skip'?'wrong':'good')+'"><h2>'+(q.result==='skip'?'次に試そう':(q.result==='ok'?'大正解！':'できた！')+(q.repeat?' 今日の報酬は獲得済み':' ＋10 🪙'))+'</h2><b>答え　'+q.a+'</b><p>'+q.why+'</p>'+(redo?teach(q):'')+lessonBreakdown(q)+btn(r.pos+1===r.items.length?'宝箱を開ける 🎁':'次へ →','next','hero')+'</div>':(q.hinted&&!panel&&!r.end?'<div class="hint">💡 '+q.hint+'</div>':'')+input+'<div class="split">'+(panel?'':help)+btn(r.end?'未回答で次へ':'解説を見る・パス','pass','flat')+'</div>'
  show((r.end?'':scene())+wrap(split(btn('‹ 中断','pause','flat'),'<b>'+(r.pos+1)+' / '+r.items.length+'</b>　⏱ <span id="clock"></span>')+bar((r.pos+(done?1:0))/r.items.length)+
  split('<span class="pill">'+subjects[q.s]+' ・ '+topics[q.s][q.i]+'</span>',redo?'復習・元の問'+q.number:r.end?'模試':r.mode==='fight'?'敵 HP '+(r.items.length-r.score):'🪙 '+p.coins)+
- (q.body?card('<p class="story">'+q.body+'</p>'):'')+figure(q)+(redo&&!done?'<small>🐾 '+names[p.cat]+'と挑戦！　'+(q.stars?'今度は自分の力で解いてみよう。':'困ったらヒントを使ってね。')+'</small>':'')+'<h1 class="q">'+q.title+'</h1>'+feedback+(r.end?btn('ここで採点する','end','flat'):'')),'quiz',false)
+ (q.body?card('<p class="story">'+q.body+'</p>'):'')+figure(q)+(redo&&!done?'<small>🐾 '+names[p.cat]+'と挑戦！　'+(q.stars?'今度は自分の力で解いてみよう。':'困ったらヒントを使ってね。')+'</small>':'')+'<h1 class="q">'+q.title+'</h1>'+lessonButton(q,r)+feedback+(r.end?btn('ここで採点する','end','flat'):'')),'quiz',false)
  active=!document.hidden;tick=last=Date.now();paused=false;timer()
  if(done&&q.result!=='skip'&&!q.repeat){
  let scene=$('.scene')
@@ -467,6 +467,7 @@ document.addEventListener('click',async e=>{
  case 'guided':{const q=r.items[r.pos];q.guided=true;q.hinted=true;usage.round('模試の途中式支援');quiz();break}
  case 'direct':r.items[r.pos].direct=true;usage.round('途中式を省略');quiz();break
  case 'stepHint':{const q=r.items[r.pos];q.hinted=true;q.stepHint=true;usage.round('途中式ヒント');quiz();break}
+ case 'lesson':lessonAt(Number(a));break
  case 'hint':record();usage.questionEvent('ヒント');r.items[r.pos].hinted=true;quiz();break
  case 'choices':record();usage.questionEvent('選択式に変更');r.items[r.pos].input=false;quiz();break
  case 'pass':answer('',true);break
